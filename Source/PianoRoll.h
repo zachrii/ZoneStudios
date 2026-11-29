@@ -56,11 +56,16 @@ struct Harmony
     }
 };
 
-class PianoRollView : public Component, private ChangeListener, private Timer
+class PianoRollView : public Component, private ChangeListener, private Timer, private ScrollBar::Listener
 {
 public:
     explicit PianoRollView (AppState& s) : st (s)
     {
+        addAndMakeVisible (hbar); addAndMakeVisible (vbar);
+        hbar.addListener (this); vbar.addListener (this);
+        hbar.setAutoHide (false); vbar.setAutoHide (false);
+        setHelp (hbar, "Scroll through the pattern (or Shift + mouse wheel, or drag with the middle mouse button)");
+        setHelp (vbar, "Scroll up and down the keyboard (mouse wheel)");
         for (auto* b : { &drawB, &selB, &slideB }) addAndMakeVisible (b);
         drawB.onClick = [this] { tool = 0; updateTools(); }; selB.onClick = [this] { tool = 1; updateTools(); };
         slideB.setClickingTogglesState (true);
@@ -385,6 +390,7 @@ public:
 
     void resized() override
     {
+        { const auto ga = gridArea(); hbar.setBounds (ga.getX(), ga.getBottom(), ga.getWidth(), sbW); vbar.setBounds (ga.getRight(), ga.getY(), sbW, ga.getHeight()); updateScrollbars(); }
         auto r1 = getLocalBounds().removeFromTop (toolH).reduced (4, 3);
         for (auto* b : { &drawB, &selB, &slideB }) { b->setBounds (r1.removeFromLeft (toolH - 2)); r1.removeFromLeft (2); }
         r1.removeFromLeft (8);
@@ -408,6 +414,9 @@ public:
     void mouseDown (const MouseEvent& e) override
     {
         grabKeyboardFocus();
+        // middle button drags the view around
+        if (e.mods.isMiddleButtonDown())
+        { panning = true; panFrom = e.position; panScrollX = scrollX; panTop = topPitch; setMouseCursor (MouseCursor::DraggingHandCursor); return; }
         const auto grid = gridArea();
         if (velArea().contains (e.getPosition()) && e.y > velArea().getY() + 24) { st.checkpoint(); lastLaneX = -1; lastLaneV = -1; velDrag (e); return; }
         if (e.x < keysW && e.y > grid.getY())
@@ -456,6 +465,12 @@ public:
 
     void mouseDrag (const MouseEvent& e) override
     {
+        if (panning)
+        {
+            scrollX = jmax (0.0, panScrollX - (e.position.x - panFrom.x) / pxPerStep); xGlide.jump (scrollX);
+            topPitch = jlimit (visibleRows(), 127, panTop + (int) std::round ((e.position.y - panFrom.y) / rowH));
+            updateScrollbars(); repaint(); return;
+        }
         if (velArea().contains (e.getMouseDownPosition()) && e.getMouseDownY() > velArea().getY() + 24) { velDrag (e); return; }
         if (erasing) { const int ni = noteAt (e.position); if (ni >= 0) deleteNotes ({ ni }); return; }
         if (boxStart.x > 0)
@@ -498,7 +513,7 @@ public:
             if (newTop != drag.lastPitch) { drag.lastPitch = newTop; st.engine.previewNote (st.selectedChannel, newTop, 0.7f, 0.15); }
         }
     }
-    void mouseUp (const MouseEvent&) override { drag = {}; erasing = false; boxStart = {}; boxSel = {}; heldKey = -1; repaint(); }
+    void mouseUp (const MouseEvent&) override { if (panning) { panning = false; setMouseCursor (MouseCursor::NormalCursor); } drag = {}; erasing = false; boxStart = {}; boxSel = {}; heldKey = -1; repaint(); }
 
     void mouseDoubleClick (const MouseEvent& e) override
     {
@@ -528,7 +543,7 @@ public:
             if (! zoomGlide.active) applyZoom();
             startTimerHz (60); return;
         }
-        if (e.mods.isAltDown()) { rowH = jlimit (8, 28, rowH + (w.deltaY > 0 ? 1 : -1)); repaint(); return; }
+        if (e.mods.isAltDown()) { rowH = jlimit (5, 28, rowH + (w.deltaY > 0 ? 1 : -1)); repaint(); return; }
         if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
         {
             if (! xGlide.active) xGlide.jump (scrollX);
@@ -564,8 +579,58 @@ public:
 
 private:
     // ------------------------------------------------------------ geometry
-    static constexpr int toolH = 32, rulerH = 18, chordH = 20, keysW = 70, velH = 104;
-    Rectangle<int> gridArea() const { return { keysW, toolH * 2 + rulerH + chordH, getWidth() - keysW - 10, getHeight() - toolH * 2 - rulerH - chordH - velH }; }
+    static constexpr int toolH = 32, rulerH = 18, chordH = 20, keysW = 70, velH = 104, sbW = 12;
+    Rectangle<int> gridArea() const { return { keysW, toolH * 2 + rulerH + chordH, getWidth() - keysW - sbW, getHeight() - toolH * 2 - rulerH - chordH - velH - sbW }; }
+public:
+    // ------------------------------------------------------------ navigation (scrollbars, follow, fit)
+    // how far right there is something to scroll to: the pattern, every note, and a bit of room after
+    double contentSteps()
+    {
+        double end = (double) st.currentPattern().lengthSteps;
+        if (isPositiveAndBelow (st.selectedChannel, (int) st.project.channels.size()))
+            for (auto& n : notes()) end = jmax (end, n.start + n.length);
+        return jmax (end + 16.0, (double) gridArea().getWidth() / pxPerStep + scrollX);
+    }
+    void updateScrollbars()
+    {
+        const auto ga = gridArea();
+        hbar.setRangeLimits (0, contentSteps(), dontSendNotification);
+        hbar.setCurrentRange (scrollX, ga.getWidth() / pxPerStep, dontSendNotification);
+        vbar.setRangeLimits (0, 128, dontSendNotification);
+        vbar.setCurrentRange (127 - topPitch, ga.getHeight() / (double) rowH, dontSendNotification);
+    }
+    void scrollBarMoved (ScrollBar* b, double v) override
+    {
+        if (b == &hbar) { scrollX = jmax (0.0, v); xGlide.jump (scrollX); }
+        else topPitch = jlimit (visibleRows(), 127, 127 - (int) std::round (v));
+        repaint();
+    }
+    // zoom so every note of this channel (or the whole pattern) is in view
+    void fitNotes()
+    {
+        const auto ga = gridArea();
+        double s0 = 0, s1 = jmax (16, st.currentPattern().lengthSteps); int lo = 127, hi = 0;
+        if (isPositiveAndBelow (st.selectedChannel, (int) st.project.channels.size()))
+            for (auto& n : notes()) { s1 = jmax (s1, n.start + n.length); lo = jmin (lo, n.pitch); hi = jmax (hi, n.pitch); }
+        pxPerStep = (float) jlimit (6.0, 90.0, ga.getWidth() / jmax (1.0, s1 - s0));
+        zoomGlide.jump (pxPerStep);
+        scrollX = 0; xGlide.jump (0);
+        if (hi >= lo)
+        {
+            rowH = jlimit (5, 28, (ga.getHeight() - 4) / jmax (1, hi - lo + 3));       // shrink the rows if the range is tall
+            topPitch = jlimit (visibleRows(), 127, hi + 1 + jmax (0, (visibleRows() - (hi - lo + 3)) / 2));
+        }
+        updateScrollbars(); repaint();
+    }
+    void scrollToPlayhead()
+    {
+        const double pos = std::fmod (st.engine.position.load(), (double) jmax (1, st.currentPattern().lengthSteps));
+        const double visible = gridArea().getWidth() / pxPerStep;
+        if (pos < scrollX || pos > scrollX + visible * 0.92) { scrollX = jmax (0.0, pos - visible * 0.1); xGlide.jump (scrollX); updateScrollbars(); repaint(); }
+    }
+    ScrollBar hbar { false }, vbar { true };
+private:
+    bool panning = false; Point<float> panFrom; double panScrollX = 0; int panTop = 0;
     Rectangle<int> velArea() const { return { 0, getHeight() - velH, getWidth(), velH }; }
     int visibleRows() const { return gridArea().getHeight() / rowH + 1; }
     float pitchToY (int pitch) const { return (float) (gridArea().getY() + (topPitch - pitch) * rowH); }
@@ -1176,9 +1241,10 @@ private:
         if (zoomGlide.step()) { applyZoom(); moving = true; }
         if (xGlide.step()) { scrollX = xGlide.value; repaint(); moving = true; }
         if (! moving && getTimerInterval() < 30) startTimerHz (30);
-        if (st.engine.playing && ! st.engine.songMode) { updateCurrentChord(); repaint(); }
+        if (st.engine.playing && ! st.engine.songMode) { updateCurrentChord(); if (st.followPlayback) scrollToPlayhead(); repaint(); }
         else if (wasPlaying) repaint();
         wasPlaying = st.engine.playing;
+        updateScrollbars();
     }
 
     ComboBox laneBox; TextButton laneClearB;

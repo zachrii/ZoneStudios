@@ -708,6 +708,11 @@ public:
             item (38, "Piano keyboard (play with mouse or computer keys)", "F3");
             item (29, "Drum pads (play and record drums)", "F2");
             item (39, "Live Session (make music together online)", {}, true, collab.inSession());
+            m.addSeparator();
+            item (1780, "Follow the playhead while playing", {}, true, st.followPlayback);
+            item (1781, "Fit the whole song in the Playlist", "Cmd+0");
+            item (1782, "Jump to the playhead", "Home");
+            item (1783, "Fit the notes in the Piano Roll", "Shift+Cmd+0");
             m.addSeparator(); item (37, "Reset window layout");
         }
         else if (name == "WINDOW")
@@ -920,6 +925,10 @@ public:
             case 1750: st.windowAnimations = ! st.windowAnimations; WindowMotion::enabled = st.windowAnimations; st.saveSettings(); break;
             case 1751: st.reduceMotion = ! st.reduceMotion; tok::reducedMotion = st.reduceMotion; Glide::enabled = st.smoothScroll && ! st.reduceMotion; st.saveSettings(); break;
             case 1760: case 1761: setLook (id == 1760); break;
+            case 1780: st.followPlayback = ! st.followPlayback; st.saveSettings(); break;
+            case 1781: playlist.fitSong(); break;
+            case 1782: playlist.jumpToPlayhead(); piano.scrollToPlayhead(); break;
+            case 1783: piano.fitNotes(); break;
             case 1770: typing.setEnabled (! st.typingKeyboard); break;
             case 1771: st.typingSnapToScale = ! st.typingSnapToScale; st.saveSettings(); break;
             case 1752: st.projectLayouts = ! st.projectLayouts; st.saveSettings(); break;
@@ -984,6 +993,9 @@ public:
             case 62: return KeyPress ('/', cmd, 0);
             case 1730: return KeyPress ('`', cmd, 0);
             case 1770: return KeyPress ('t', cmd, 0);
+            case 1781: return KeyPress ('0', cmd, 0);
+            case 1782: return KeyPress (KeyPress::homeKey);
+            case 1783: return KeyPress ('0', cmd | shift, 0);
             case 1731: return KeyPress ('`', cmd | shift, 0);
             default: return {};
         }

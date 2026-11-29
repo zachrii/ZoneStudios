@@ -525,6 +525,8 @@ public:
     {
         grabKeyboardFocus();
         drag = {};
+        if (e.mods.isMiddleButtonDown())       // middle button drags the view around
+        { panning = true; panFrom = e.position; panX = scrollX; panY = scrollY; setMouseCursor (MouseCursor::DraggingHandCursor); return; }
         if (e.y < toolH) return;
         if (e.y < toolH + rulerH && e.x >= headerW) { rulerDown (e); return; }
         if (e.x < headerW) { headerDown (e); return; }
@@ -579,6 +581,13 @@ public:
 
     void mouseDrag (const MouseEvent& e) override
     {
+        if (panning)
+        {
+            const double maxY = jmax (0.0, (double) totalTracksHeight() - gridBounds().getHeight());
+            scrollX = jmax (0.0, panX - (e.position.x - panFrom.x) / pxPerStep); xGlide.jump (scrollX);
+            scrollY = jlimit (0.0, maxY, panY - (e.position.y - panFrom.y)); yGlide.jump (scrollY);
+            updateScrollbars(); repaint(); return;
+        }
         if (rightDrag) { const int ci = clipAt (e.position); if (ci >= 0) deleteClips ({ ci }); return; }
         if (drag.mode == Drag::Loop)
         {
@@ -652,6 +661,7 @@ public:
     }
     void mouseUp (const MouseEvent&) override
     {
+        if (panning) { panning = false; setMouseCursor (MouseCursor::NormalCursor); }
         drag = {}; rightDrag = false; boxStart = {}; boxSel = {};
         repaint();
     }
@@ -717,6 +727,23 @@ public:
         if (onImportAudio) onImportAudio (f, trackAt (d.localPosition.y), jmax (0.0, snappedDown (xToStep ((float) d.localPosition.x))));
     }
 
+    // zoom out so the whole song fits the window
+    void fitSong()
+    {
+        const double len = jmax ((double) kStepsPerBar * 4, st.project.songLengthSteps());
+        pxPerStep = (float) jlimit (0.6, 60.0, gridBounds().getWidth() / (len * 1.02));
+        zoomGlide.jump (pxPerStep);
+        scrollX = 0; xGlide.jump (0);
+        updateScrollbars(); repaint();
+    }
+    // centre the view on the playhead now
+    void jumpToPlayhead()
+    {
+        const double visible = gridBounds().getWidth() / pxPerStep;
+        scrollX = jmax (0.0, st.engine.position.load() - visible * 0.3); xGlide.jump (scrollX);
+        updateScrollbars(); repaint();
+    }
+    bool panning = false; Point<float> panFrom; double panX = 0, panY = 0;
     void scrollToPlayhead()
     {
         const double pos = st.engine.position.load();
@@ -1209,7 +1236,7 @@ private:
         if (p && st.engine.songMode)
         {
             const double before = scrollX;
-            scrollToPlayhead();
+            if (st.followPlayback) scrollToPlayhead();
             const float x = stepToX (st.engine.position.load());
             if (scrollX != before || liveTake != nullptr || lastHeadX < 0 || animating) { xGlide.jump (scrollX); repaint(); }
             else if ((int) x != (int) lastHeadX)

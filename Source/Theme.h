@@ -421,9 +421,12 @@ public:
     void drawScrollbar (Graphics& g, ScrollBar&, int x, int y, int w, int h, bool vertical, int thumbStart, int thumbSize, bool over, bool down) override
     {
         Rectangle<float> t = vertical ? Rectangle<float> ((float) x, (float) thumbStart, (float) w, (float) thumbSize) : Rectangle<float> ((float) thumbStart, (float) y, (float) thumbSize, (float) h);
-        const float thick = over || down ? 7.0f : 5.0f;
-        t = vertical ? t.withSizeKeepingCentre (thick, t.getHeight() - 4) : t.withSizeKeepingCentre (t.getWidth() - 4, thick);
-        g.setColour (down ? tok::textMuted : (over ? tok::textFaint : tok::borderStrong)); g.fillRoundedRectangle (t, thick * 0.5f);
+        // a visible track, and a thumb that's easy to see and grab (it fattens under the mouse)
+        auto track = Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+        g.setColour (tok::surface0.withAlpha (0.85f)); g.fillRect (track);
+        const float thick = over || down ? 9.0f : 7.0f;
+        t = vertical ? t.withSizeKeepingCentre (thick, jmax (16.0f, t.getHeight() - 4)) : t.withSizeKeepingCentre (jmax (16.0f, t.getWidth() - 4), thick);
+        g.setColour (down ? tok::text.withAlpha (0.75f) : (over ? tok::textMuted : tok::textFaint.withAlpha (0.9f))); g.fillRoundedRectangle (t, thick * 0.5f);
     }
     int getDefaultScrollbarWidth() override { return 11; }
 

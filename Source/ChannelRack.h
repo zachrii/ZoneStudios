@@ -178,7 +178,7 @@ private:
 };
 
 // ------------------------------------------------------------------------------------------------ the rack
-class ChannelRack : public Component, public DragAndDropTarget, public FileDragAndDropTarget, private ChangeListener, private Timer
+class ChannelRack : public Component, public DragAndDropTarget, public FileDragAndDropTarget, private ChangeListener, private Timer, private ScrollBar::Listener
 {
 public:
     std::function<void (int)> onOpenPianoRoll;
@@ -186,6 +186,10 @@ public:
 
     explicit ChannelRack (AppState& s) : st (s)
     {
+        addChildComponent (stepBar); addChildComponent (rowBar);
+        stepBar.addListener (this); rowBar.addListener (this);
+        stepBar.setAutoHide (false); rowBar.setAutoHide (false);
+        setHelp (stepBar, "Scroll through the steps of a long pattern (or Shift + mouse wheel)");
         addAndMakeVisible (addB);
         addB.setComponentID ("addSound");
         setHelp (addB, "Add a new sound: drums, synths or your own sample");
@@ -340,14 +344,31 @@ public:
                     if (graphMode == 2 && n.pitch != root) { g.setColour (col::text); g.setFont (zfont (9.5f)); g.drawText ((n.pitch > root ? "+" : "") + String (n.pitch - root), (int) x - 4, (int) top - 2, (int) w + 8, 12, Justification::centred); }
                 }
         }
-        // page indicator
+        // page indicator (next to the step scrollbar)
         if (pat.lengthSteps > visibleSteps())
         {
             g.setColour (col::dim); g.setFont (zfont (10.5f));
-            g.drawText ("steps " + String (firstStep + 1) + "-" + String (jmin (pat.lengthSteps, firstStep + visibleSteps())) + " of " + String (pat.lengthSteps) + "  (scroll to see more)",
-                        getWidth() - 300, getHeight() - 16, 290, 14, Justification::centredRight);
+            g.drawText ("steps " + String (firstStep + 1) + "-" + String (jmin (pat.lengthSteps, firstStep + visibleSteps())) + " of " + String (pat.lengthSteps),
+                        6, getHeight() - 14, stepX0() - 12, 12, Justification::centredRight);
         }
+        syncScrollbars();
     }
+    // real scrollbars: steps (when the pattern is longer than fits) and channels (when there are more than fit)
+    void syncScrollbars()
+    {
+        const int len = st.currentPattern().lengthSteps, rows = (int) st.project.channels.size();
+        stepBar.setVisible (len > visibleSteps());
+        stepBar.setRangeLimits (0, len, dontSendNotification); stepBar.setCurrentRange (firstStep, visibleSteps(), dontSendNotification);
+        rowBar.setVisible (rows > visibleRows());
+        rowBar.setRangeLimits (0, rows, dontSendNotification); rowBar.setCurrentRange (scrollRows, visibleRows(), dontSendNotification);
+    }
+    void scrollBarMoved (ScrollBar* b, double v) override
+    {
+        if (b == &stepBar) firstStep = jlimit (0, jmax (0, st.currentPattern().lengthSteps - visibleSteps()), (int) std::round (v / 4.0) * 4);
+        else scrollRows = jlimit (0, jmax (0, (int) st.project.channels.size() - visibleRows()), (int) std::round (v));
+        repaint();
+    }
+    ScrollBar stepBar { false }, rowBar { true };
 
     void resized() override
     {
@@ -360,6 +381,9 @@ public:
         graphModeBox.setVisible (graphB.getToggleState());
         swing.setBounds (h.removeFromRight (h.getHeight() + 4));
         firstStep = jmin (firstStep, jmax (0, st.currentPattern().lengthSteps - visibleSteps()));
+        stepBar.setBounds (stepX0(), getHeight() - 13, getWidth() - stepX0() - 16, 12);
+        rowBar.setBounds (getWidth() - 13, headH, 12, getHeight() - headH - 14);
+        syncScrollbars();
     }
 
     // ------------------------------------------------------------ mouse
@@ -433,8 +457,8 @@ public:
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
     {
         const int len = st.currentPattern().lengthSteps;
-        if (len > visibleSteps() && std::abs (w.deltaX) > std::abs (w.deltaY) * 0.5f)
-            firstStep = jlimit (0, len - visibleSteps(), firstStep + (w.deltaX < 0 ? 4 : -4));
+        if (len > visibleSteps() && (std::abs (w.deltaX) > std::abs (w.deltaY) * 0.5f || ModifierKeys::currentModifiers.isShiftDown()))
+            firstStep = jlimit (0, len - visibleSteps(), firstStep + ((w.deltaX != 0 ? w.deltaX : w.deltaY) < 0 ? 4 : -4));
         else
             scrollRows = jlimit (0, jmax (0, (int) st.project.channels.size() - visibleRows()), scrollRows + (w.deltaY < 0 ? 1 : -1));
         repaint();
