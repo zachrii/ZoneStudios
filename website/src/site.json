@@ -1,11 +1,11 @@
 {
-  "url": "https://zachrii.github.io/ZoneStudios",
+  "url": "",
   "version": "3.0",
   "updated": "29 November 2026",
   "contactEmail": "",
   "downloads": {
-    "mac": "https://github.com/zachrii/ZoneStudios/releases/latest",
-    "win": "https://github.com/zachrii/ZoneStudios/releases/latest",
+    "mac": "downloads/ZoneStudios-3.0.0-macOS.zip",
+    "win": "downloads/ZoneStudios-3.0.0-Windows-Setup.exe",
     "macNote": "This early build is not notarized by Apple yet. The first time, right-click Zone Studios in Applications and choose Open, then Open again.",
     "winNote": "This early build is not code-signed yet, so Windows SmartScreen may warn you. Click More info, then Run anyway."
   },

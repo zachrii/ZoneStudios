@@ -1,3 +1,2 @@
 User-agent: *
 Allow: /
-Sitemap: https://zachrii.github.io/ZoneStudios/sitemap.xml
