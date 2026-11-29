@@ -18,6 +18,7 @@
 #include "FLImport.h"
 #include "Takes.h"
 #include "Commands.h"
+#include "TypingKeyboard.h"
 #if JUCE_MAC
  #include <mach/mach.h>
 #elif JUCE_WINDOWS
@@ -197,18 +198,22 @@ public:
         kb.setColour (MidiKeyboardComponent::blackNoteColourId, tok::surface2);
         kb.setColour (MidiKeyboardComponent::keySeparatorLineColourId, tok::border);
         kb.setColour (MidiKeyboardComponent::shadowColourId, Colour (0x44000000));
-        setHelp (kb, "Play the selected channel. Click here, then use your computer keys: A S D F G H J K = white keys, W E T Y U = black keys, Z / X = octave down / up.");
+        setHelp (kb, "Click the keys to play the selected channel. To play with your computer keys, turn on the typing keyboard (the keys button in the toolbar): Z-M and Q-P rows, [ ] = octave.");
+        kb.clearKeyMappings();          // the typing keyboard (toolbar) does computer-key playing for every window
         state.addListener (this);
     }
+    // light a key that the typing keyboard is playing (without sending it to the engine twice)
+    void showNote (int pitch, bool on) { const ScopedValueSetter<bool> svs (displayOnly, true); if (on) state.noteOn (1, pitch, 0.8f); else state.noteOff (1, pitch, 0.0f); }
     ~KeyboardPanel() override { state.removeListener (this); }
     void resized() override { kb.setBounds (getLocalBounds().reduced (4)); }
     void paint (Graphics& g) override { g.fillAll (tok::surface0); }
     void focusKeys() { kb.grabKeyboardFocus(); }
 private:
+    bool displayOnly = false;
     void handleNoteOn (MidiKeyboardState*, int ch, int note, float vel) override
-    { auto m = MidiMessage::noteOn (ch, note, vel); m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); st.engine.midiCollector.addMessageToQueue (m); }
+    { if (displayOnly) return; auto m = MidiMessage::noteOn (ch, note, vel); m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); st.engine.midiCollector.addMessageToQueue (m); }
     void handleNoteOff (MidiKeyboardState*, int ch, int note, float) override
-    { auto m = MidiMessage::noteOff (ch, note); m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); st.engine.midiCollector.addMessageToQueue (m); }
+    { if (displayOnly) return; auto m = MidiMessage::noteOff (ch, note); m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); st.engine.midiCollector.addMessageToQueue (m); }
     AppState& st;
     MidiKeyboardState state;
     MidiKeyboardComponent kb;
@@ -467,6 +472,8 @@ public:
         padsPanel.setContent (&pads);
         livePanel.setContent (&collabPanel);
         keysPanel.setContent (&keyboard);
+        addAndMakeVisible (typingBar);
+        typing.onNote = [this] (int pitch, bool on) { keyboard.showNote (pitch, on); };
         editPanel.setContent (&editor);
         playlist.onEditAudio = [this] (int a) { editor.open (a); editPanel.showAt (defaultRect (6)); };
         rackPanel.setContent (&rack); pianoPanel.setContent (&piano); mixerPanel.setContent (&mixer);
@@ -608,10 +615,15 @@ public:
         masterPitch.setBounds (row2.removeFromLeft (30).reduced (0, 3)); row2.removeFromLeft (10);
         for (auto* b : { &metroB, &micB, &undoB, &redoB, &saveB, &exportB }) { b->setBounds (row2.removeFromLeft (32).reduced (1, 4)); }
         row2.removeFromLeft (10);
+        typingBar.setBounds (row2.removeFromLeft (200).reduced (0, 4));
+        row2.removeFromLeft (10);
         patternBox.setBounds (row2.removeFromLeft (170).reduced (0, 6)); newPatB.setBounds (row2.removeFromLeft (28).reduced (2, 7));
         row2.removeFromLeft (10);
-        for (auto* b : { &winPlaylist, &winRack, &winPiano, &winMixer, &winBrowser, &winPlugins, &winLoop, &winAssistant, &winLogger, &winLive, &tutorialsB, &settingsB })
-            b->setBounds (row2.removeFromLeft (34).reduced (1, 3));
+        {
+            const int bw = jlimit (24, 34, (row2.getWidth() - 40) / 12);     // the window buttons shrink a little on small screens
+            for (auto* b : { &winPlaylist, &winRack, &winPiano, &winMixer, &winBrowser, &winPlugins, &winLoop, &winAssistant, &winLogger, &winLive, &tutorialsB, &settingsB })
+                b->setBounds (row2.removeFromLeft (bw).reduced (1, 3));
+        }
         if (collab.inSession()) { row2.removeFromLeft (6); peopleDots.setBounds (row2.removeFromLeft (jmin (200, 19 * (int) collab.people.size() + 46))); }
         else peopleDots.setBounds ({});
         hintX = row2.getX() + 10;
@@ -771,6 +783,9 @@ public:
             item (57, "Smooth scrolling and zooming", {}, ! st.reduceMotion, st.smoothScroll && ! st.reduceMotion);
             item (1751, "Reduce motion (no animations)", {}, true, st.reduceMotion);
             m.addSeparator();
+            item (1770, "Typing keyboard to piano", "Cmd+T", true, st.typingKeyboard);
+            item (1771, "Typing keyboard: keep notes in the song's key", {}, true, st.typingSnapToScale);
+            m.addSeparator();
             item (47, "Plugin manager (scan plugins)..."); item (48, "Find ZoneTune");
             PopupMenu links;
             for (int i = 0; i < (int) st.project.midiLinks.size(); ++i) links.addItem (700 + i, "CC " + String (st.project.midiLinks[(size_t) i].cc) + "  ->  " + st.project.midiLinks[(size_t) i].name + "   (click to remove)");
@@ -905,6 +920,8 @@ public:
             case 1750: st.windowAnimations = ! st.windowAnimations; WindowMotion::enabled = st.windowAnimations; st.saveSettings(); break;
             case 1751: st.reduceMotion = ! st.reduceMotion; tok::reducedMotion = st.reduceMotion; Glide::enabled = st.smoothScroll && ! st.reduceMotion; st.saveSettings(); break;
             case 1760: case 1761: setLook (id == 1760); break;
+            case 1770: typing.setEnabled (! st.typingKeyboard); break;
+            case 1771: st.typingSnapToScale = ! st.typingSnapToScale; st.saveSettings(); break;
             case 1752: st.projectLayouts = ! st.projectLayouts; st.saveSettings(); break;
             case 47: mixer.openScanner(); break;
             case 48: mixer.findZoneTune ([this] { if (st.notify) st.notify ("ZoneTune found - it's in every mixer slot menu now."); }); break;
@@ -933,9 +950,11 @@ public:
     }
 
     // ------------------------------------------------------------ keys
-    bool keyPressed (const KeyPress& k, Component*) override
+    bool keyStateChanged (bool down, Component* c) override { typing.keyStateChanged (down, c); return false; }
+    bool keyPressed (const KeyPress& k, Component* c) override
     {
         if (dynamic_cast<TextEditor*> (getCurrentlyFocusedComponent()) != nullptr) return false;
+        if (typing.keyPressed (k, c)) return true;           // typing keyboard first (when it's on)
         if (runShortcut (k)) return true;
         return false;
     }
@@ -964,6 +983,7 @@ public:
             case 52: return KeyPress ('k', cmd, 0);
             case 62: return KeyPress ('/', cmd, 0);
             case 1730: return KeyPress ('`', cmd, 0);
+            case 1770: return KeyPress ('t', cmd, 0);
             case 1731: return KeyPress ('`', cmd | shift, 0);
             default: return {};
         }
@@ -1988,6 +2008,8 @@ private:
     LoopStarter loopStarter;
     ZoneAssistant assistant;
     KeyboardPanel keyboard;
+    TypingKeyboard typing { st };
+    TypingKeysBar typingBar { st, typing };
     AudioEditor editor;
     std::unique_ptr<SamplerEditor> samplerEditor;
     FloatingPanel browserPanel { "Browser", art::Browser }, samplerPanel { "Sampler", art::Wave };

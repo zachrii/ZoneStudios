@@ -1,6 +1,7 @@
 // Zone Studios - Playlist: the arrangement with pattern, audio and automation clips
 #pragma once
 #include "AppState.h"
+#include "TypingKeyboard.h"
 #include "Takes.h"
 #include "Art.h"
 
@@ -685,6 +686,7 @@ public:
 
     bool keyPressed (const KeyPress& k) override
     {
+        if (TypingKeyboard::owns (st, k)) return false;      // typing keyboard is on: these keys play notes
         const bool cmd = k.getModifiers().isCommandDown();
         if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { std::vector<int> v (selected.begin(), selected.end()); deleteClips (v); return true; }
         if (cmd && k.getKeyCode() == 'A') { selected.clear(); for (int i = 0; i < (int) st.project.clips.size(); ++i) selected.insert (i); repaint(); return true; }
