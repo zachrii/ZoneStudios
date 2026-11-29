@@ -67,7 +67,8 @@ private:
             mk (row->gain, -24, 12, l.gainDb, 0.1f, [] (SampleLayer& s, float v) { s.gainDb = v; }, "Layer volume (dB, relative to the main sound)");
             mk (row->pitch, -24, 24, l.pitch, 1, [] (SampleLayer& s, float v) { s.pitch = v; }, "Layer tuning (semitones)");
             mk (row->pan, -1, 1, l.pan, 0, [] (SampleLayer& s, float v) { s.pan = v; }, "Layer pan");
-            row->remove.onClick = [this, i] { st.checkpoint(); apply ([i] (Channel& c) { c.layers.erase (c.layers.begin() + i); }, true); MessageManager::callAsync ([sp = SafePointer<LayerEditor> (this)] { if (sp) { sp->build(); sp->repaint(); } }); };
+            SafePointer<LayerEditor> safe (this);       // the row (and this button) is rebuilt after the click, so do that later
+            row->remove.onClick = [this, i, safe] { st.checkpoint(); apply ([i] (Channel& c) { c.layers.erase (c.layers.begin() + i); }, true); MessageManager::callAsync ([safe] { if (safe != nullptr) { safe->build(); safe->repaint(); } }); };
             addAndMakeVisible (row->remove);
             rows.push_back (std::move (row));
         }
