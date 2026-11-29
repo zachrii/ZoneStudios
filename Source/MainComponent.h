@@ -401,7 +401,7 @@ public:
         // ---- browser + workspace
         addAndMakeVisible (browser);
         browser.onOpenProject = [this] (const File& f) { openFile (f); };
-        browser.onAddSample = [this] (const File& f) { st.addChannel (AppState::makeSampler (f)); rackPanel.showAt (defaultRect (0)); };
+        browser.onAddSample = [this] (const File& f) { st.useSound (f); st.addChannel (AppState::makeSampler (f)); rackPanel.showAt (defaultRect (0)); };
         browser.onTemplate = [this] (const String& n) { newFromTemplate (n); };
         browser.onAddPlugin = [this] (const PluginDescription& d)
         {

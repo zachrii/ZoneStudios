@@ -403,7 +403,9 @@ public:
     {
         const auto s = d.description.toString();
         if (s.startsWith ("synth:")) { st.addChannel (AppState::makeSynth (s.fromFirstOccurrenceOf ("synth:", false, false).getIntValue())); return; }
-        dropFile (File (s.fromFirstOccurrenceOf ("file:", false, false)), d.localPosition.y);
+        const File f (s.fromFirstOccurrenceOf ("file:", false, false));
+        st.useSound (f);
+        dropFile (f, d.localPosition.y);
     }
     bool isInterestedInFileDrag (const StringArray&) override { return true; }
     void filesDropped (const StringArray& files, int, int y) override { for (auto& f : files) dropFile (File (f), y); }

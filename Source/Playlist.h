@@ -592,6 +592,7 @@ public:
     void itemDropped (const SourceDetails& d) override
     {
         const File f (d.description.toString().fromFirstOccurrenceOf ("file:", false, false));
+        st.useSound (f);
         if (onImportAudio) onImportAudio (f, trackAt (d.localPosition.y), jmax (0.0, snappedDown (xToStep ((float) d.localPosition.x))));
     }
 

@@ -26,7 +26,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     int recordBits = 24, countInBars = 0, theme = 0;
     float metroVol = 1.0f, uiScale = 1.0f;
     String bgImage;
-    StringArray recentFiles, favorites;
+    StringArray recentFiles, favorites, kitFolders, recentSounds;
     std::unique_ptr<XmlElement> layouts { new XmlElement ("Layouts") };
 
     AppState()
@@ -74,6 +74,9 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
             recentFiles.clear(); favorites.clear();
             for (auto* r : x->getChildWithTagNameIterator ("Recent")) if (File (r->getStringAttribute ("path")).existsAsFile()) recentFiles.add (r->getStringAttribute ("path"));
             for (auto* r : x->getChildWithTagNameIterator ("Fav")) favorites.add (r->getStringAttribute ("path"));
+            kitFolders.clear(); recentSounds.clear();
+            for (auto* r : x->getChildWithTagNameIterator ("Kit")) kitFolders.add (r->getStringAttribute ("path"));
+            for (auto* r : x->getChildWithTagNameIterator ("RecentSound")) recentSounds.add (r->getStringAttribute ("path"));
             if (auto* l = x->getChildByName ("Layouts")) layouts = std::make_unique<XmlElement> (*l);
             col::applyTheme (theme);
             engine.metroVolume = metroVol;
@@ -88,6 +91,8 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         x.setAttribute ("collabServer", collabServer); x.setAttribute ("collabName", collabName);
         for (auto& r : recentFiles) x.createNewChildElement ("Recent")->setAttribute ("path", r);
         for (auto& r : favorites) x.createNewChildElement ("Fav")->setAttribute ("path", r);
+        for (auto& r : kitFolders) x.createNewChildElement ("Kit")->setAttribute ("path", r);
+        for (auto& r : recentSounds) x.createNewChildElement ("RecentSound")->setAttribute ("path", r);
         if (layouts != nullptr) x.addChildElement (new XmlElement (*layouts));
         x.writeTo (appDataDir().getChildFile ("settings.xml"));
     }
@@ -97,6 +102,15 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         recentFiles.insert (0, f.getFullPathName());
         while (recentFiles.size() > 12) recentFiles.remove (recentFiles.size() - 1);
         saveSettings();
+    }
+
+    int soundsVersion = 0;                          // bumps when kits / recent sounds change (browser refresh)
+    void useSound (const File& f)
+    {
+        recentSounds.removeString (f.getFullPathName());
+        recentSounds.insert (0, f.getFullPathName());
+        while (recentSounds.size() > 30) recentSounds.remove (recentSounds.size() - 1);
+        ++soundsVersion; sendChangeMessage();
     }
 
     void loadPluginList()

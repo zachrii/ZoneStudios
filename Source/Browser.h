@@ -3,6 +3,7 @@
 #include "AppState.h"
 #include "Art.h"
 #include "Presets.h"
+#include "SoundIndex.h"
 
 namespace zs
 {
@@ -12,7 +13,7 @@ inline bool isAudioFile (const File& f)
     return f.hasFileExtension ("wav;aif;aiff;mp3;flac;ogg;m4a");
 }
 
-class Browser : public Component, private ChangeListener, private Thread
+class Browser : public Component, public FileDragAndDropTarget, private ChangeListener, private Thread
 {
 public:
     std::function<void (const File&)> onOpenProject, onAddSample;
@@ -29,7 +30,16 @@ public:
         addAndMakeVisible (search);
         search.setTextToShowWhenEmpty ("Search sounds...", col::dim);
         search.onTextChange = [this] { rebuild(); };
-        setHelp (search, "Type to search all your sounds (packs, Splice, recordings)");
+        setHelp (search, "Search all your sounds. Words narrow it down (\"dark 808\"). Also: key:Cm  bpm:140  bpm:130-150  oneshot");
+        addAndMakeVisible (filterBox);
+        for (int t = 0; t < (int) SoundTag::NumTags; ++t) filterBox.addItem (tagPlural ((SoundTag) t), t + 1);
+        filterBox.setSelectedId (1, dontSendNotification);
+        filterBox.onChange = [this] { rebuild(); };
+        setHelp (filterBox, "Show only one kind of sound (kicks, 808s, hats, loops...)");
+        addAndMakeVisible (importB);
+        importB.setButtonText ("+ KIT");
+        importB.onClick = [this] { chooseKit(); };
+        setHelp (importB, "Import a drum kit: pick its folder or .zip (or drop it on the Browser). Sounds are tagged automatically.");
         addAndMakeVisible (tree);
         tree.setRootItemVisible (false);
         tree.setDefaultOpenness (false);
@@ -61,11 +71,21 @@ public:
         g.setColour (col::dim); g.setFont (zfont (9.5f)); g.drawText ("S O U N D   B U I L T   D I F F E R E N T", foot, Justification::centredLeft);
         g.setColour (Colour (0xff3a0e14)); g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
     }
+    void paintOverChildren (Graphics& g) override
+    {
+        if (! dropping) return;
+        g.setColour (col::accent.withAlpha (0.15f)); g.fillRect (getLocalBounds());
+        g.setColour (col::accent); g.drawRect (getLocalBounds(), 2);
+        g.setColour (col::text); g.setFont (zfont (14, true)); g.drawText ("Drop to import this kit", getLocalBounds(), Justification::centred);
+    }
     void resized() override
     {
         auto r = getLocalBounds().withTrimmedRight (1);
         r.removeFromTop (28);
-        search.setBounds (r.removeFromTop (28).reduced (6, 3));
+        auto sr = r.removeFromTop (28).reduced (6, 3);
+        importB.setBounds (sr.removeFromRight (52)); sr.removeFromRight (4);
+        search.setBounds (sr);
+        filterBox.setBounds (r.removeFromTop (26).reduced (6, 2));
         r.removeFromBottom (70);
         tree.setBounds (r);
     }
@@ -78,17 +98,44 @@ public:
         delete old;
         auto* root = new Section (*this, "root", -1);
         const auto q = search.getText().trim();
-        if (q.isNotEmpty())
+        const auto filt = (SoundTag) (filterBox.getSelectedId() - 1);
+        if (q.isNotEmpty() || filt != SoundTag::Any)
         {
-            auto* res = new Section (*this, "Search results for \"" + q + "\"", art::Zoom);
-            Array<File> hits;
-            { const ScopedLock sl (indexLock); for (auto& f : index) if (f.getFileName().containsIgnoreCase (q)) { hits.add (f); if (hits.size() >= 300) break; } }
-            for (auto& f : hits) res->addSubItem (new FileItem (*this, f));
-            if (hits.isEmpty()) res->addSubItem (new Section (*this, indexReady ? "Nothing found" : "Still indexing your sounds...", -1));
+            const auto Q = SoundIndex::Query::parse (q, filt);
+            std::vector<SoundInfo> hits; int total = 0;
+            {
+                const ScopedLock sl (indexLock);
+                for (auto& si : lib) if (Q.matches (si)) { if (hits.size() < 500) hits.push_back (si); ++total; }
+            }
+            String title = (q.isNotEmpty() ? "\"" + q + "\"" : String()) + (filt != SoundTag::Any ? (q.isNotEmpty() ? "  in " : "") + String (tagPlural (filt)) : String());
+            auto* res = new Section (*this, String (total) + " sounds: " + title, art::Zoom);
+            for (auto& si : hits) res->addSubItem (new FileItem (*this, si.file, &si));
+            if (total > (int) hits.size()) res->addSubItem (new Section (*this, "Showing the first 500 - type more words to narrow it down", -1));
+            if (hits.empty()) res->addSubItem (new Section (*this, indexReady ? "Nothing found" : "Still indexing your sounds...", -1));
             root->addSubItem (res);
             tree.setRootItem (root);
             res->setOpen (true);
             return;
+        }
+        // ---- drum kits
+        {
+            auto* kits = new Section (*this, "Drum kits", art::ChannelRack);
+            kits->addSubItem (new ActionItem (*this, "+ Import a drum kit (folder or .zip)...", [this] { chooseKit(); }, "Pick a kit folder or .zip. Its sounds get tagged (kick, snare, 808...) and become searchable."));
+            std::map<String, std::vector<SoundInfo>> byKit;
+            {
+                const ScopedLock sl (indexLock);
+                for (auto& si : lib) if (isKitSound (si.file)) byKit[si.kit].push_back (si);
+            }
+            for (auto& [name, sounds] : byKit) kits->addSubItem (new KitItem (*this, name, std::move (sounds)));
+            if (byKit.empty()) kits->addSubItem (new Section (*this, indexReady ? "(no kits yet)" : "Indexing your sounds...", -1));
+            root->addSubItem (kits);
+        }
+        // ---- recent sounds
+        {
+            auto* rs = new Section (*this, "Recent sounds", art::Logger);
+            for (auto& f : st.recentSounds) if (File (f).existsAsFile()) rs->addSubItem (new FileItem (*this, File (f), infoFor (File (f))));
+            if (rs->getNumSubItems() == 0) rs->addSubItem (new Section (*this, "(sounds you use show up here)", -1));
+            root->addSubItem (rs);
         }
         // ---- current project
         auto* proj = new Section (*this, "Current project", art::Playlist);
@@ -104,7 +151,7 @@ public:
         root->addSubItem (proj);
         // ---- favourites
         auto* favs = new Section (*this, "Favorites", art::Plus);
-        for (auto& f : st.favorites) favs->addSubItem (new FileItem (*this, File (f)));
+        for (auto& f : st.favorites) favs->addSubItem (new FileItem (*this, File (f), infoFor (File (f))));
         if (st.favorites.isEmpty()) favs->addSubItem (new Section (*this, "Right-click a sound > Add to favorites", -1));
         root->addSubItem (favs);
         // ---- recent
@@ -188,31 +235,88 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override
     {
         const auto sig = String ((int) st.project.patterns.size()) + "/" + String ((int) st.project.channels.size()) + "/" + String ((int) st.project.assets.size())
-                         + "/" + String (st.knownPlugins.getNumTypes()) + "/" + String (st.presetsVersion) + "/" + st.recentFiles.joinIntoString ("|");
+                         + "/" + String (st.knownPlugins.getNumTypes()) + "/" + String (st.presetsVersion) + "/" + String (st.soundsVersion) + "/" + st.recentFiles.joinIntoString ("|");
         for (auto& p : st.project.patterns) ignoreUnused (p);
         String names; for (auto& p : st.project.patterns) names << p.name; for (auto& c : st.project.channels) names << c.name;
         if (sig + names != lastSig) { lastSig = sig + names; if (search.getText().isEmpty()) rebuild(); }
     }
 
-    // background index of every audio file we can search
+    // background index of every sound we can search (tags, key, bpm, length; lengths cached on disk)
     void run() override
     {
-        Array<File> roots { Packs::root(), AppState::recordedDir(), AppState::renderedDir() };
+        Array<File> roots { Packs::root() };
+        for (auto& k : st.kitFolders) roots.add (File (k));
+        roots.addArray ({ AppState::recordedDir(), AppState::renderedDir() });
         roots.addArray (spliceDirs());
         roots.add (File::getSpecialLocation (File::userMusicDirectory));
-        Array<File> found;
-        for (auto& r : roots)
+        SoundIndex idx;
+        idx.loadCache (SoundIndex::cacheFile());
+        auto found = idx.scan (roots, [this] { return threadShouldExit(); });
+        if (threadShouldExit()) return;
+        idx.saveCache (SoundIndex::cacheFile());
         {
-            for (const auto& e : RangedDirectoryIterator (r, true, "*", File::findFiles))
-            {
-                if (threadShouldExit() || found.size() > 60000) break;
-                if (isAudioFile (e.getFile())) found.addIfNotAlreadyThere (e.getFile());
-            }
+            const ScopedLock sl (indexLock);
+            lib = std::move (found);
+            byPath.clear();
+            for (size_t i = 0; i < lib.size(); ++i) byPath[lib[i].file.getFullPathName()] = i;
         }
-        { const ScopedLock sl (indexLock); index.swapWith (found); }
         indexReady = true;
+        MessageManager::callAsync ([sp = Component::SafePointer<Browser> (this)] { if (sp != nullptr) sp->rebuild(); });
+    }
+    void reindex() { stopThread (4000); indexReady = false; startThread (Thread::Priority::low); }
+
+    bool isKitSound (const File& f) const
+    {
+        if (f.isAChildOf (Packs::root())) return true;
+        for (auto& k : st.kitFolders) if (f.isAChildOf (File (k))) return true;
+        return false;
+    }
+    const SoundInfo* infoFor (const File& f)
+    {
+        const ScopedLock sl (indexLock);
+        auto it = byPath.find (f.getFullPathName());
+        return it != byPath.end() ? &lib[it->second] : nullptr;
     }
 
+public:
+    // import a kit (folder linked in place, zip unpacked into Packs) and re-index
+    void importKit (const File& src)
+    {
+        String err;
+        auto dir = SoundIndex::importKit (src, err);
+        if (dir == File()) { if (st.notify) st.notify (err); return; }
+        if (! dir.isAChildOf (Packs::root())) { st.kitFolders.addIfNotAlreadyThere (dir.getFullPathName()); }
+        st.saveSettings();
+        int n = 0; for (const auto& e : RangedDirectoryIterator (dir, true, "*", File::findFiles)) if (SoundIndex::isAudio (e.getFile())) ++n;
+        if (st.notify) st.notify ("Imported \"" + dir.getFileName() + "\": " + String (n) + " sounds, tagged and searchable.");
+        search.clear(); filterBox.setSelectedId (1, dontSendNotification);
+        reindex();
+    }
+    void chooseKit()
+    {
+        kitChooser = std::make_unique<FileChooser> ("Choose a drum kit folder or .zip", File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"), "*.zip");
+        kitChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectDirectories,
+                                 [this] (const FileChooser& fc) { if (fc.getResult() != File()) importKit (fc.getResult()); });
+    }
+    bool isInterestedInFileDrag (const StringArray& files) override
+    {
+        for (auto& f : files) if (File (f).isDirectory() || File (f).hasFileExtension ("zip")) return true;
+        return false;
+    }
+    void fileDragEnter (const StringArray&, int, int) override { dropping = true; repaint(); }
+    void fileDragExit (const StringArray&) override { dropping = false; repaint(); }
+    void filesDropped (const StringArray& files, int, int) override
+    {
+        dropping = false; repaint();
+        for (auto& f : files) if (File (f).isDirectory() || File (f).hasFileExtension ("zip")) importKit (File (f));
+    }
+    void removeKit (const String& kitName)
+    {
+        for (int i = st.kitFolders.size(); --i >= 0;) if (File (st.kitFolders[i]).getFileName() == kitName) st.kitFolders.remove (i);
+        st.saveSettings(); reindex();
+    }
+
+private:
     // ------------------------------------------------------------ tree items
     struct Item : public TreeViewItem
     {
@@ -250,13 +354,22 @@ private:
     };
     struct FileItem : public Item
     {
-        FileItem (Browser& b, const File& f) : Item (b, f.getFileName(), -1), file (f) {}
-        File file;
+        FileItem (Browser& b, const File& f, const SoundInfo* si = nullptr) : Item (b, f.getFileName(), -1), file (f)
+        {
+            if (si != nullptr) { tag = si->tag; info = (si->tag != SoundTag::Other ? String (tagName (si->tag)) : String()) + (si->key.isNotEmpty() ? "  " + si->key : String()) + (si->bpm > 0 ? "  " + String (si->bpm) : String()); }
+        }
+        File file; SoundTag tag = SoundTag::Other; String info;
         bool mightContainSubItems() override { return false; }
         Colour textColour() const override { return isAudioFile (file) ? col::bone : (file.hasFileExtension ("zsp") ? col::ember : (isPresetFile (file) ? Colour (0xffd8a24a) : col::dim)); }
         void paintItem (Graphics& g, int w, int h) override
         {
-            Item::paintItem (g, w, h);
+            const int iw = info.isNotEmpty() ? jmin (w / 2, 18 + (int) GlyphArrangement::getStringWidth (zfont (10.5f), info)) : 0;
+            if (iw > 0)
+            {
+                g.saveState(); g.reduceClipRegion (0, 0, w - iw, h); Item::paintItem (g, w, h); g.restoreState();
+                g.setColour (col::dim); g.setFont (zfont (10.5f)); g.drawText (info, w - iw, 0, iw - 14, h, Justification::centredRight, true);
+            }
+            else Item::paintItem (g, w, h);
             if (isAudioFile (file)) { g.setColour (col::accent.withAlpha (0.6f)); g.fillEllipse ((float) w - 10, h * 0.5f - 2.5f, 5, 5); }
         }
         void itemClicked (const MouseEvent& e) override
@@ -268,11 +381,13 @@ private:
                 m.addItem (1, fav ? "Remove from favorites" : "Add to favorites");
                 m.addItem (2, platformText ("Show in Finder"));
                 if (isAudioFile (file)) m.addItem (3, "Add as a new channel");
+                if (isAudioFile (file)) m.addItem (4, "Find similar sounds");
                 m.showMenuAsync (PopupMenu::Options(), [this, fav] (int r)
                 {
                     if (r == 1) { if (fav) owner.st.favorites.removeString (file.getFullPathName()); else owner.st.favorites.addIfNotAlreadyThere (file.getFullPathName()); owner.st.saveSettings(); MessageManager::callAsync ([b = &owner] { b->rebuild(); }); }
                     if (r == 2) file.revealToUser();
                     if (r == 3 && owner.onAddSample) owner.onAddSample (file);
+                    if (r == 4) { auto* b = &owner; const auto t = tag; MessageManager::callAsync ([b, t] { b->search.clear(); b->filterBox.setSelectedId ((int) t + 1, sendNotificationAsync); }); }
                 });
                 return;
             }
@@ -312,10 +427,54 @@ private:
         }
     };
 
+    struct KitItem : public Item
+    {
+        KitItem (Browser& b, const String& name, std::vector<SoundInfo> s) : Item (b, name + "  (" + String ((int) s.size()) + ")", art::Browser), kitName (name), sounds (std::move (s)) {}
+        String kitName; std::vector<SoundInfo> sounds; bool loaded = false;
+        bool mightContainSubItems() override { return true; }
+        String getUniqueName() const override { return "kit:" + kitName; }
+        void itemClicked (const MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu())
+            {
+                PopupMenu m;
+                m.addItem (1, platformText ("Show in Finder"));
+                const bool linked = ! sounds.empty() && ! sounds.front().file.isAChildOf (Packs::root());
+                if (linked) m.addItem (2, "Remove from the library (files stay where they are)");
+                m.showMenuAsync (PopupMenu::Options(), [this] (int r)
+                {
+                    if (r == 1 && ! sounds.empty()) sounds.front().file.revealToUser();
+                    if (r == 2) { auto* b = &owner; auto n = kitName; MessageManager::callAsync ([b, n] { b->removeKit (n); }); }
+                });
+                return;
+            }
+            setOpen (! isOpen());
+        }
+        void itemOpennessChanged (bool open) override
+        {
+            if (! open || loaded) return;
+            loaded = true;
+            std::map<int, Section*> cats;
+            std::sort (sounds.begin(), sounds.end(), [] (const SoundInfo& a, const SoundInfo& b) { return a.name.compareNatural (b.name) < 0; });
+            for (auto& si : sounds)
+            {
+                auto& sec = cats[(int) si.tag];
+                if (sec == nullptr) sec = new Section (owner, tagPlural (si.tag), -1);
+                if (sec->getNumSubItems() < 2000) sec->addSubItem (new FileItem (owner, si.file, &si));
+            }
+            for (auto& [t, sec] : cats) addSubItem (sec);
+        }
+    };
+
     TextEditor search;
+    ComboBox filterBox;
+    TextButton importB;
+    std::unique_ptr<FileChooser> kitChooser;
+    bool dropping = false;
     TreeView tree;
     CriticalSection indexLock;
-    Array<File> index;
+    std::vector<SoundInfo> lib;
+    std::map<String, size_t> byPath;
     std::atomic<bool> indexReady { false };
     String lastSig;
 };
