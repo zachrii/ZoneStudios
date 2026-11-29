@@ -11,7 +11,7 @@ Status as of 29 Nov 2026 (v3.1). This file tracks the big feature backlog and sa
 Rule we follow: no button in the app does nothing. If a feature isn't built, it isn't shown.
 
 **How it's tested:**
-- 26 test programs in `tests/`, run with `tests/runall.sh`.
+- 25 programs in `tests/`: 22 run by `tests/runall.sh`, plus `perf_test` and `portable` (run by hand) and `shots` (website screenshots). See `tests/README.md`.
 - They measure real audio (frequency, level, harmonics, spectra), drive the real UI with simulated clicks and drags, and build the whole app headless.
 - The engine-heavy tests also run under AddressSanitizer + UBSan.
 - CI builds Mac and Windows on every push.
@@ -60,7 +60,7 @@ Done in 3.1: the five release blockers above (plugin state, high-DPI, typing key
 Next, in this order (each one built, tested and pushed on its own):
 1. **Beginner / Advanced mode** - a switch that hides advanced routing, lanes and sampler pages until you want them; first-launch setup.
 2. **MIDI controllers** - device and channel choice, sustain / pitch bend / mod already work; add per-device mapping and a MIDI-learn list.
-3. **Piano Roll tools** - arpeggiator, strum, flam, chop, flip, humanize as one tools menu (quantize, chords and progressions exist).
+3. **Piano Roll pattern length** - a length control in the Piano Roll toolbar, and the pattern grows when you draw past its end (the Piano Roll already has arpeggiate, strum, flam, chop, flip, humanize, legato, riffs, quantize, chords and progressions in its tools menu).
 4. **Export** - MP3, dither, normalize, tail handling options (WAV / FLAC / OGG, stems and loop range exist).
 5. **Mixer** - plugin delay compensation report per track, routing matrix view, channel presets.
 6. **Stress test** - a 50-track, 100-clip project with several plugin instances; measure CPU, memory and save / load time.
