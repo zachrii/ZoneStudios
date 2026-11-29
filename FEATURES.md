@@ -1,159 +1,45 @@
 # Zone Studios: feature audit
 
-Status as of 29 Nov 2026 (v2.3 in progress). This file tracks the big feature backlog and says honestly what works today.
+Status as of 29 Nov 2026 (v2.3). This file tracks the big feature backlog and says honestly what works today.
 
 **Legend**
-- ✅ **Done**: implemented and covered by tests or verified by hand.
-- 🟡 **Partial**: works, but parts of the backlog item are missing (listed).
+- ✅ **Done**: implemented and covered by an automated test (see `tests/`), unless noted.
+- 🟡 **Partial**: works; the missing part is named.
 - ⬜ **Planned**: not built yet. There is no button for it in the app.
 - ⛔ **Blocked**: needs a licence, a paid account or a third-party SDK first.
 
 Rule we follow: no button in the app does nothing. If a feature isn't built, it isn't shown.
 
----
+**How it's tested:**
+- 14 test programs in `tests/`, run with `tests/runall.sh`.
+- They measure real audio (frequency, level, harmonics, spectra), drive the real UI with simulated clicks and drags, and build the whole app headless.
+- The engine-heavy tests also run under AddressSanitizer + UBSan.
+- CI builds Mac and Windows on every push.
 
-## 1. 808 / Zone Sampler (stage 1, done)
-| Feature | Status | Notes |
-|---|---|---|
-| Volume DAHDSR envelope with curves | ✅ | Draggable graph plus knobs; Shift for fine drags; double-click toggles it on or off |
-| Pitch envelope (808 glide-down) | ✅ | ±48 semitones |
-| Filter envelope | ✅ | ±8 octaves on the cutoff |
-| LFO (sine, triangle, square, saw, random) | ✅ | Free-running in Hz, or synced from 4 bars down to 1/16 dotted; delay, fade-in and retrigger; goes to pitch, filter, volume or pan |
-| Low-pass, high-pass and band-pass filter with resonance and key tracking | ✅ | |
-| Start/end markers, loop (forward and ping-pong), loop crossfade | ✅ | Drag the markers on the waveform |
-| Reverse, one-shot, polarity, swap L/R, stereo width | ✅ | |
-| Mono, Legato and glide; Cut Itself; voice limit (1-64) | ✅ | |
-| Choke groups (1-16) | ✅ | Sample-accurate, including across channels |
-| Velocity to volume, filter and pitch; pitch-bend range | ✅ | |
-| Normalize, Trim Silence | ✅ | Non-destructive: they set the gain and the markers, never touch the file |
-| Copy and paste envelopes or the LFO between channels | ✅ | |
-| Drag a sound onto the editor to load it | ✅ | |
-| Old projects, presets and live sessions still load | ✅ | Legacy attributes are still written, so older versions read them too |
-| Sampler presets (save, recall) | 🟡 | Saved inside channel presets; a dedicated "808 preset" browser is planned |
-| Multi-sample zones, round robin | ⬜ | Planned with the drum machine |
-
-## 2. Browser and drum kits
-| Feature | Status | Notes |
-|---|---|---|
-| File browser, packs, recorded and rendered folders | ✅ | |
-| Click to preview; drag to the rack, playlist or piano roll | ✅ | |
-| Import a drum-kit folder with indexing and search | ⬜ | **Next stage** |
-| Auto-tag sounds (kick, snare, 808…) and detect key/BPM | ⬜ | Next stage |
-| Favourites and recent sounds | ⬜ | |
-
-## 3. Drum machine and pads
-| Feature | Status | Notes |
-|---|---|---|
-| Built-in drum synths (kick, snare, clap, hat, open hat, 808, rim, perc) | ✅ | |
-| Pad grid with layers and choke groups | 🟡 | Choke groups are done (see §1). The pad view and layers are planned |
-
-## 4. Channel Rack and step sequencer
-| Feature | Status | Notes |
-|---|---|---|
-| Steps, swing, pattern length, velocity graph | ✅ | |
-| Per-step graph editor (pan, pitch, filter per step) | ⬜ | Planned |
-| Channel settings, rename, colour, routing to the mixer | ✅ | |
-
-## 5. Sample editing and audio clips
-| Feature | Status | Notes |
-|---|---|---|
-| Audio editor: trim, fade, normalize, reverse, slice | ✅ | AudioEditor.h |
-| Time-stretch and pitch-shift | 🟡 | Offline stretching works; real-time warp markers are planned |
-| Slicing to the rack or to pads | 🟡 | Slicing works; sending slices to pads arrives with the pads |
-
-## 6. Playlist and arrangement
-| Feature | Status | Notes |
-|---|---|---|
-| Pattern, audio and automation clips; tracks; snapping | ✅ | |
-| Markers, loop region, time signatures | 🟡 | Markers and the loop region work; time-signature changes are planned |
-
-## 7. Piano Roll
-| Feature | Status | Notes |
-|---|---|---|
-| Notes, velocity, ghost notes, quantize, scale highlight, slides | ✅ | |
-| CC lanes (mod wheel, pitch-bend and plugin parameters per note) | ⬜ | Planned |
-| Chord and arpeggio tools | 🟡 | Basic tools exist (Tools.h); more presets are planned |
-
-## 8. Recording and vocals
-| Feature | Status | Notes |
-|---|---|---|
-| Audio recording, metronome, input monitoring | ✅ | |
-| Punch in/out, loop recording with takes and comping | ⬜ | Planned |
-| Pitch correction | 🟡 | A separate project (ZoneTune) is planned as the built-in pitch correction |
-
-## 9. Mixer and routing
-| Feature | Status | Notes |
-|---|---|---|
-| 32 inserts, 10 effect slots per track with wet/dry, routing | ✅ | |
-| Sends (pre/post), sidechain, plugin delay compensation | ✅ | |
-| Mixer presets, FL mixer-preset import | ✅ | |
-
-## 10. Effects (native)
-| Status | Notes |
-|---|---|
-| ✅ Done (12) | Zone EQ, Comp, Multiband, Limiter, Delay, Verb, Convolver, Chorus, Phaser, Filter, Spectrum, Tuner |
-| ⬜ Planned | Saturator/clipper, transient shaper, stereo imager, gate, vocoder, pitch shifter, bitcrusher |
-
-## 11. Instruments (built-in)
-| Status | Notes |
-|---|---|
-| ✅ Done | Zone synth (with presets), drum synths, Zone Sampler 2 |
-| ⬜ Planned | Wavetable synth, FM synth, multi-sample keys/rompler |
-
-## 12. Automation and modulation
-| Feature | Status | Notes |
-|---|---|---|
-| Automation clips for mixer and channel volume/pan, synth cutoff, tempo and plugin parameters; MIDI learn | ✅ | |
-| Automating every sampler parameter, and LFO-to-anything | ⬜ | Planned. The sampler has its own LFO already |
-
-## 13. Plugins
-| Feature | Status | Notes |
-|---|---|---|
-| AU (Mac) and VST3 (Mac and Windows) scanning and hosting; crash-safe scanning | ✅ | |
-| Missing-plugin placeholders that keep their state | ✅ | |
-| VST2 | ⛔ | Steinberg no longer licenses the VST2 SDK |
-| CLAP | ⬜ | Possible later (MIT-licensed SDK) |
-
-## 14. Project, import and export
-| Feature | Status | Notes |
-|---|---|---|
-| Save, autosave, templates, undo/redo | ✅ | |
-| FL Studio .flp import (channels, patterns, playlist, mixer, plugin states), .fst presets | ✅ | Independent reader; no FL code is used |
-| Export WAV and stems | ✅ | |
-| MP3 export | 🟡 | Depends on the encoder licence. WAV and FLAC are safe |
-| Live collaboration (rooms, passwords, conflict handling) | ✅ | Tested end to end |
-
-## 15. Shortcuts and command search
-| Feature | Status | Notes |
-|---|---|---|
-| Built-in shortcuts with Win/Mac mappings | ✅ | Cmd on Mac, Ctrl on Windows |
-| Customizable shortcut editor, Cmd+/ command search | ⬜ | Planned |
-
-## 16. Feel, visuals and performance
-| Feature | Status | Notes |
-|---|---|---|
-| Themes, animated meters, spectrum | ✅ | |
-| Smooth scrolling and zoom animation pass | ⬜ | Planned |
-| CPU meter | ✅ | Sampler: 64 voices with every module on use about 13.5% of one core |
-
-## 17. Distribution, website and learning center
-| Item | Status | Notes |
-|---|---|---|
-| Mac build, Windows build, installer, CI on GitHub | ✅ | |
-| Code signing (Windows) and notarization (Mac) | ⛔ | Needs an Apple Developer account ($99/yr) and a Windows signing certificate |
-| ASIO on Windows | ⛔ | The SDK needs Steinberg's licence agreement. WASAPI works today |
-| Official website and learning center with course scripts | ⬜ | A separate deliverable, planned after the core features |
-| Paid licensing / activation | ⬜ | JUCE Starter is free up to $20k revenue/yr; above that a JUCE licence is needed |
-
----
-
-## Build order (from the backlog's priority list)
-1. ✅ Zone Sampler 2 (808s)
-2. ⬜ Drum-kit import with an indexed, searchable browser
-3. ⬜ Pads, layers and the per-step graph editor
-4. ⬜ Piano Roll CC lanes
-5. ⬜ Recording: punch, takes, comping
-6. ⬜ New effects and synths
-7. ⬜ Shortcut editor and command search
-8. ⬜ Animation and performance pass
-9. ⬜ Website and learning center
+| Area | Status | What's in it | Test |
+|---|---|---|---|
+| **808 / Zone Sampler** | ✅ | Volume, pitch and filter envelopes (DAHDSR) with curves. LFO with 5 waves, free or synced. Filter with key tracking. Start, end and loop markers; forward and ping-pong loops with crossfade. Reverse, one-shot, polarity, swap L/R, width. Mono, legato and glide; cut itself; 64 voices. Choke groups. Velocity routing. Normalize and trim silence. Copy and paste envelopes. Up to 3 layers per sound | sampler_test, ui_sampler, pads_test |
+| **Drum kits and browser** | ✅ | Import a folder or a zip (or drop it on the Browser). Auto tags: kick, snare, clap, hat, open hat, 808, perc, rim, cymbal, tom, FX, vocal, loop, melody, bass. Key and BPM read from file names. `key:` / `bpm:` / `oneshot` search, category filter, length cache, recent sounds, favourites, find similar | index_test, ui_browser |
+| **Drum pads** | ✅ | F2. 16 pads per bank, keyboard play, velocity by hit height. Layers, choke groups, recording per channel | pads_test |
+| **Step sequencer** | ✅ | Swing, 1-8 bars. Per-step graph: velocity, pan, pitch, length, probability, fine pitch, Mod X, Mod Y, shift | pads_test |
+| **Piano Roll** | ✅ | Snap to key, chords, voice leading, progressions, tools. Event lanes per note (velocity, pan, fine, Mod X/Y, probability) and drawn over time (mod wheel, pitch bend, expression, plugin parameters) | lanes_test |
+| **Playlist** | ✅ | Clips, markers, loop region, slicing, smooth zoom to the mouse | app_test, perf_test |
+| **Recording** | ✅ | Loop recording into takes, punch in/out, comping (Takes menu, slicing cuts every take), latency compensation | takes_test, app_test |
+| **Mixer and routing** | ✅ | 32 inserts × 10 slots, sends, sidechain, plugin delay compensation, presets | e2e |
+| **Effects** | ✅ | 25 built in. New this release: Strike, Zone Gate, De-Esser, Bit Crush, Warm Tape, Zone Vocoder | fx2_test |
+| **Synths** | ✅ | Classic shapes plus FM and wavetable engines, 23 presets | synth_test |
+| **Automation** | ✅ | Clips, controller lanes, MIDI learn | lanes_test |
+| **Shortcuts and command search** | ✅ | Cmd/Ctrl+/ searches every menu item and effect. Every shortcut can be changed; conflicts handled; saved per user; Cmd on Mac = Ctrl on Windows | app_test |
+| **Performance and motion** | ✅ | Playlist repaint 35→15 ms on a 900-clip project. Playhead-only repaints. Eased scroll and zoom (can be switched off). Engine uses 13% of one core on a dense 24-channel project | perf_test |
+| **Projects** | ✅ | Save/load, FL Studio import, presets, live collaboration. Samples are found again after moving to another computer | e2e, fltest, tests/portable.cpp |
+| **Website and learning center** | ✅ | 20 pages, 15 courses / 30 lessons. Walkthroughs on real app screenshots, progress tracking, search, docs, practice projects. Every lesson has a script, storyboard and captions | website/tools/check.mjs, browser_test.py |
+| **Lesson videos** | 🟡 | Scripts, storyboards, captions and intro/outro specs are ready. The videos themselves still need to be screen-recorded on a Mac | - |
+| Multi-sample keyboard zones, round robin | ⬜ | | |
+| Mastering chain and loudness meter | ⬜ | The lesson is marked planned | |
+| CLAP plugins | ⬜ | | |
+| Time-signature changes, real-time warp markers | ⬜ | | |
+| MP3 export | ⬜ | WAV, FLAC and OGG work | |
+| VST2 | ⛔ | Steinberg no longer licenses the VST2 SDK | |
+| ASIO (Windows) | ⛔ | Needs Steinberg's ASIO licence agreement; WASAPI works today | |
+| Code signing (Windows) / notarization (Mac) | ⛔ | Needs an Apple Developer account ($99/yr) and a Windows signing certificate | |
+| Paid licences / checkout | ⛔ | Needs a payment provider account. The pricing page says no checkout is live | |

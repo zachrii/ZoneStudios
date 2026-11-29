@@ -56,6 +56,7 @@ int main()
                 Clip cl; cl.kind = Clip::AudioClip; cl.track = 2; cl.start = 16; cl.length = 32; cl.asset = (int) pr.assets.size() - 1; cl.takeGroup = 1; cl.take = t; cl.muted = t != 3; pr.clips.push_back (cl);
             }
         });
+        {
         PlaylistView pl (*st);
         pl.setBounds (0, 0, 1200, 600);
         check (pl.hiddenTake (0) && pl.hiddenTake (1) && ! pl.hiddenTake (2), "only the playing take is shown");
@@ -74,6 +75,7 @@ int main()
         pl.clipMenuResult (first, 14);
         int inFirst = 0; for (auto& c : st->project.clips) if (c.start < 32) ++inFirst;
         check (inFirst == 1 && st->project.clips.size() == 4, "keep only this take deletes the others in that section");
+        }
         delete st;
     }
     std::printf (fails ? "\n%d FAILED\n" : "\nALL PASS\n", fails);
