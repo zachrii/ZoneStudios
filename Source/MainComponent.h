@@ -1,0 +1,1641 @@
+// Zone Studios - main window: menu bar, transport, displays, browser, playlist workspace with floating windows,
+// hint bar, start screen, recording, files, export, tools and tutorials
+#pragma once
+#include "AppState.h"
+#include "Art.h"
+#include "Panels.h"
+#include "Browser.h"
+#include "Playlist.h"
+#include "ChannelRack.h"
+#include "PianoRoll.h"
+#include "Mixer.h"
+#include "Tools.h"
+#include "ProjectIO.h"
+#include "Tutorial.h"
+#include "AudioEditor.h"
+#include "Collab.h"
+#include "FLImport.h"
+#if JUCE_MAC
+ #include <mach/mach.h>
+#elif JUCE_WINDOWS
+int zsProcessMemoryMB();     // PlatformWin.cpp (keeps <windows.h> out of the JUCE headers)
+#endif
+
+namespace zs
+{
+
+// ------------------------------------------------------------------------------------------------ top-bar widgets
+struct TempoDisplay : public Component
+{
+    explicit TempoDisplay (AppState& s) : st (s) { setComponentID ("bpm"); setHelp (*this, "Tempo (BPM). Drag up/down to change, double-click to type. Trap ~140, Drill ~142, Pop ~105, R&B ~90."); setMouseCursor (MouseCursor::UpDownResizeCursor); }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (Colour (0xff0a0203)); g.fillRoundedRectangle (r, 4);
+        g.setColour (Colour (0xff3a1016)); g.drawRoundedRectangle (r.reduced (0.5f), 4, 1);
+        g.setColour (Colour (0xffff3a3a)); g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 17.0f, Font::bold)));
+        g.drawText (String (st.project.bpm, 3), r.toNearestInt().withTrimmedRight (6), Justification::centredRight);
+        g.setColour (col::dim); g.setFont (zfont (9.0f, true)); g.drawText ("BPM", r.toNearestInt().withTrimmedLeft (5), Justification::centredLeft);
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        startBpm = st.project.bpm; st.checkpoint();
+        if (e.mods.isAltDown()) { tap(); return; }
+        if (e.mods.isPopupMenu())
+        {
+            PopupMenu m;
+            m.addItem (1, "Tap tempo (Alt-click this display to the beat)");
+            m.addSeparator();
+            for (int b : { 70, 80, 85, 90, 100, 110, 120, 128, 130, 140, 145, 150, 160, 170 }) m.addItem (100 + b, String (b) + " BPM", true, std::abs (st.project.bpm - b) < 0.01);
+            m.showMenuAsync (PopupMenu::Options(), [this] (int r)
+            {
+                if (r == 1 && st.notify) st.notify ("Tap tempo: hold Alt and click the BPM display on every beat (4+ taps).");
+                if (r >= 100) { const double v = r - 100; st.edit ([v] (Project& p) { p.bpm = v; }); repaint(); }
+            });
+        }
+    }
+    void tap()
+    {
+        const double now = Time::getMillisecondCounterHiRes();
+        if (! taps.empty() && now - taps.back() > 2000) taps.clear();
+        taps.push_back (now);
+        if (taps.size() > 8) taps.erase (taps.begin());
+        if (taps.size() >= 3)
+        {
+            const double avg = (taps.back() - taps.front()) / (double) (taps.size() - 1);
+            const double v = jlimit (40.0, 300.0, std::round (60000.0 / avg * 10) / 10);
+            st.edit ([v] (Project& p) { p.bpm = v; }); repaint();
+        }
+    }
+    std::vector<double> taps;
+    void mouseDrag (const MouseEvent& e) override
+    {
+        if (e.mods.isAltDown() || e.mods.isPopupMenu()) return;
+        const double v = jlimit (40.0, 300.0, std::round (startBpm - e.getDistanceFromDragStartY() * (e.mods.isShiftDown() ? 0.05 : 0.5)));
+        st.edit ([v] (Project& p) { p.bpm = v; }); repaint();
+    }
+    void mouseDoubleClick (const MouseEvent&) override
+    {
+        auto* aw = new AlertWindow ("Tempo", "Beats per minute (40 - 300)", MessageBoxIconType::NoIcon);
+        aw->addTextEditor ("b", String (st.project.bpm, 1));
+        aw->addButton ("OK", 1, KeyPress (KeyPress::returnKey)); aw->addButton ("Cancel", 0);
+        aw->enterModalState (true, ModalCallbackFunction::create ([this, aw] (int r) { if (r == 1) { const double v = jlimit (40.0, 300.0, aw->getTextEditorContents ("b").getDoubleValue()); st.edit ([v] (Project& p) { p.bpm = v; }); repaint(); } }), true);
+    }
+    AppState& st; double startBpm = 140;
+};
+
+struct TimeDisplay : public Component
+{
+    explicit TimeDisplay (AppState& s) : st (s) { setHelp (*this, "Song position (bar : beat : step). Click to switch to minutes:seconds."); }
+    void paint (Graphics& g) override
+    {
+        const double pos = st.engine.position.load();
+        String t;
+        if (showTime)
+        {
+            const double secs = pos / (st.project.bpm / 60.0 * kStepsPerBeat);
+            t = String ((int) secs / 60) + ":" + String ((int) secs % 60).paddedLeft ('0', 2) + ":" + String ((int) (std::fmod (secs, 1.0) * 100)).paddedLeft ('0', 2);
+        }
+        else t = String ((int) (pos / kStepsPerBar) + 1) + ":" + String ((int) std::fmod (pos / kStepsPerBeat, 4.0) + 1).paddedLeft ('0', 2) + ":" + String ((int) std::fmod (pos, 4.0) + 1).paddedLeft ('0', 2);
+        g.setColour (Colours::white.withAlpha (0.94f));
+        g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), (float) getHeight() * 0.78f, Font::bold)));
+        g.drawText (t, getLocalBounds(), Justification::centred);
+        g.setColour (col::dim); g.setFont (zfont (8.5f, true));
+        g.drawText (showTime ? "M:S:CS" : "B:ST:T", getLocalBounds().removeFromRight (40).removeFromBottom (12), Justification::centredRight);
+    }
+    void mouseDown (const MouseEvent&) override { showTime = ! showTime; repaint(); }
+    AppState& st; bool showTime = false;
+};
+
+struct Scope : public Component
+{
+    explicit Scope (AppState& s) : st (s) { setHelp (*this, "Master output waveform"); }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (Colour (0xff070102)); g.fillRoundedRectangle (r, 3);
+        st.engine.readScope (data);
+        Path p; const float mid = r.getCentreY();
+        for (size_t i = 0; i < data.size(); i += 4)
+        {
+            const float x = r.getX() + r.getWidth() * (float) i / (float) data.size();
+            const float y = mid - jlimit (-1.0f, 1.0f, data[i] * 2.5f) * r.getHeight() * 0.45f;
+            if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+        }
+        g.setColour (col::accent); g.strokePath (p, PathStrokeType (1.2f));
+        g.setColour (Colour (0xff3a1016)); g.drawRoundedRectangle (r.reduced (0.5f), 3, 1);
+    }
+    AppState& st; std::vector<float> data;
+};
+
+struct CpuRam : public Component
+{
+    explicit CpuRam (AppState& s) : st (s) { setHelp (*this, "CPU load of the audio engine and memory used by Zone Studios"); }
+    static int processMB()
+    {
+       #if JUCE_MAC
+        mach_task_basic_info info; mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+        if (task_info (mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t) &info, &count) == KERN_SUCCESS) return (int) (info.resident_size / (1024 * 1024));
+       #elif JUCE_WINDOWS
+        return zsProcessMemoryMB();      // PlatformWin.cpp
+       #endif
+        return 0;
+    }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        const float cpu = (float) jlimit (0.0, 1.0, st.deviceManager.getCpuUsage());
+        auto bar = [&] (Rectangle<float> b, float v, const String& label)
+        {
+            g.setColour (Colour (0xff0a0203)); g.fillRect (b);
+            g.setColour (v > 0.75f ? col::ember : col::accent); g.fillRect (b.withWidth (b.getWidth() * v));
+            g.setColour (col::text); g.setFont (zfont (9.5f, true)); g.drawText (label, b.toNearestInt().translated (b.getWidth() + 4, 0).withWidth (70), Justification::centredLeft);
+        };
+        bar (r.removeFromTop (r.getHeight() * 0.5f).reduced (0, 2).withWidth (60), cpu, String ((int) (cpu * 100)) + "% CPU");
+        const int mb = memMB;
+        bar (r.reduced (0, 2).withWidth (60), jlimit (0.0f, 1.0f, mb / 8000.0f), String (mb) + " MB");
+        if (xruns > 0) { g.setColour (col::ember); g.setFont (zfont (9.0f, true)); g.drawText (String (xruns) + " glitches", getLocalBounds().removeFromRight (56), Justification::centredRight); }
+    }
+    AppState& st; int memMB = 0, xruns = 0;
+};
+
+struct PatSongSwitch : public Component
+{
+    explicit PatSongSwitch (AppState& s) : st (s) { setComponentID ("songMode"); setHelp (*this, "PAT = loop the pattern you're editing.  SONG = play the whole Playlist."); }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1);
+        const bool song = st.engine.songMode.load();
+        g.setColour (Colour (0xff0a0203)); g.fillRoundedRectangle (r, 4);
+        g.setColour (song ? col::accent : Colour (0xff3a1016)); g.drawRoundedRectangle (r, 4, 1.2f);
+        auto top = r.removeFromTop (r.getHeight() * 0.5f);
+        g.setFont (zfont (10.5f, true));
+        g.setColour (song ? col::dim : col::accent); g.drawText ("PAT", top.toNearestInt(), Justification::centred);
+        g.setColour (song ? col::accent : col::dim); g.drawText ("SONG", r.toNearestInt(), Justification::centred);
+        g.setColour (col::accent); g.fillEllipse (r.getRight() - 9, (song ? r.getCentreY() : top.getCentreY()) - 3, 6, 6);
+    }
+    void mouseDown (const MouseEvent&) override { st.engine.songMode = ! st.engine.songMode; st.engine.rewind(); repaint(); if (onChange) onChange(); }
+    AppState& st; std::function<void()> onChange;
+};
+
+// ------------------------------------------------------------------------------------------------ on-screen / computer-keyboard piano
+class KeyboardPanel : public Component, private MidiKeyboardState::Listener
+{
+public:
+    explicit KeyboardPanel (AppState& s) : st (s), kb (state, MidiKeyboardComponent::horizontalKeyboard)
+    {
+        addAndMakeVisible (kb);
+        kb.setAvailableRange (24, 108);
+        kb.setLowestVisibleKey (48);
+        kb.setKeyPressBaseOctave (5);
+        kb.setColour (MidiKeyboardComponent::keyDownOverlayColourId, col::accent);
+        kb.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, col::accent.withAlpha (0.3f));
+        kb.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffdccbc5));
+        kb.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff140405));
+        kb.setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff3a1016));
+        kb.setColour (MidiKeyboardComponent::shadowColourId, Colour (0x44000000));
+        setHelp (kb, "Play the selected channel. Click here, then use your computer keys: A S D F G H J K = white keys, W E T Y U = black keys, Z / X = octave down / up.");
+        state.addListener (this);
+    }
+    ~KeyboardPanel() override { state.removeListener (this); }
+    void resized() override { kb.setBounds (getLocalBounds().reduced (4)); }
+    void paint (Graphics& g) override { g.fillAll (Colour (0xff0b0304)); }
+    void focusKeys() { kb.grabKeyboardFocus(); }
+private:
+    void handleNoteOn (MidiKeyboardState*, int ch, int note, float vel) override
+    { auto m = MidiMessage::noteOn (ch, note, vel); m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); st.engine.midiCollector.addMessageToQueue (m); }
+    void handleNoteOff (MidiKeyboardState*, int ch, int note, float) override
+    { auto m = MidiMessage::noteOff (ch, note); m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); st.engine.midiCollector.addMessageToQueue (m); }
+    AppState& st;
+    MidiKeyboardState state;
+    MidiKeyboardComponent kb;
+};
+
+// ------------------------------------------------------------------------------------------------ start screen
+class StartScreen : public Component
+{
+public:
+    std::function<void (const String&)> onTemplate;
+    std::function<void()> onOpen, onTutorial, onLoopStarter;
+    std::function<void (const File&)> onRecent;
+    std::function<void()> onLiveSession;
+
+    explicit StartScreen (AppState& s) : st (s)
+    {
+        for (auto* b : { &mine, &live }) addAndMakeVisible (b);
+        mine.setButtonText ("MY TEMPLATES...");
+        live.setButtonText ("JOIN / HOST A LIVE SESSION");
+        setHelp (mine, "Start from one of your own templates (FILE > Save as template)");
+        setHelp (live, "Make music online together with another producer, in real time");
+        live.onClick = [this] { if (onLiveSession) onLiveSession(); };
+        mine.onClick = [this]
+        {
+            PopupMenu m; auto ts = Presets::templates();
+            for (int i = 0; i < ts.size(); ++i) m.addItem (1 + i, ts[i].getFileNameWithoutExtension());
+            if (ts.isEmpty()) m.addItem (-1, "No templates yet: open a project and use FILE > Save as template", false);
+            m.showMenuAsync (PopupMenu::Options().withTargetComponent (&mine), [this, ts] (int r) { if (r > 0 && onTemplate) onTemplate ("file:" + ts[r - 1].getFullPathName()); });
+        };
+        const StringArray names { "Trap", "Drill", "Underground", "Pop", "R&B", "Empty" };
+        const StringArray blurbs { "140 BPM - hard 808s, rolling hats", "142 BPM - sliding 808s, bouncy hats", "150 BPM - dark, heavy",
+                                   "105 BPM - bright and catchy", "90 BPM - smooth, laid back", "Start from nothing" };
+        for (int i = 0; i < names.size(); ++i)
+        {
+            auto* b = buttons.add (new TextButton (names[i]));
+            b->setComponentID ("template" + names[i]);
+            setHelp (*b, blurbs[i]);
+            b->onClick = [this, n = names[i]] { if (onTemplate) onTemplate (n); };
+            addAndMakeVisible (b);
+            blurbLabels.add (blurbs[i]);
+        }
+        for (auto* b : { &open, &tutorial, &loop }) addAndMakeVisible (b);
+        open.setButtonText ("OPEN A PROJECT...");
+        tutorial.setButtonText ("NEW HERE? START THE TUTORIAL");
+        loop.setButtonText ("LOOP STARTER - ROLL A BEAT");
+        tutorial.setComponentID ("startTutorial");
+        open.onClick = [this] { if (onOpen) onOpen(); };
+        tutorial.onClick = [this] { if (onTutorial) onTutorial(); };
+        loop.onClick = [this] { if (onLoopStarter) onLoopStarter(); };
+        for (int i = 0; i < jmin (5, st.recentFiles.size()); ++i)
+        {
+            auto* b = recents.add (new TextButton (File (st.recentFiles[i]).getFileNameWithoutExtension()));
+            b->onClick = [this, f = File (st.recentFiles[i])] { if (onRecent) onRecent (f); };
+            addAndMakeVisible (b);
+        }
+    }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (Colours::black.withAlpha (0.85f));
+        auto card = cardRect();
+        g.setColour (Colour (0xff0c0304)); g.fillRoundedRectangle (card.toFloat(), 14.0f);
+        g.saveState(); g.reduceClipRegion (card); art::paintBackdrop (g, card.toFloat(), 1.2f); g.restoreState();
+        g.setColour (col::accent); g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 14.0f, 2.0f);
+        auto r = card.reduced (36, 22);
+        art::drawEmblem (g, r.removeFromTop (70).removeFromLeft (70).toFloat());
+        art::drawLogo (g, Rectangle<float> ((float) card.getX() + 116, (float) card.getY() + 26, 420, 60));
+        art::drawEye (g, Rectangle<float> ((float) card.getRight() - 150, (float) card.getY() + 30, 110, 46));
+        g.setColour (col::bone); g.setFont (zfont (14.0f));
+        g.drawText ("Make your first beat in minutes. Pick a starting point:", card.getX() + 36, card.getY() + 100, 600, 22, Justification::centredLeft);
+        for (int i = 0; i < buttons.size(); ++i)
+        {
+            auto b = buttons[i]->getBounds();
+            g.setColour (col::dim); g.setFont (zfont (11.5f));
+            g.drawText (blurbLabels[i], b.getX(), b.getBottom() + 3, b.getWidth(), 16, Justification::centred);
+        }
+        if (! recents.isEmpty()) { g.setColour (col::dim); g.setFont (zfont (11.0f, true)); g.drawText ("RECENT", recents[0]->getX(), recents[0]->getY() - 18, 200, 16, Justification::centredLeft); }
+    }
+    void resized() override
+    {
+        auto card = cardRect();
+        const int bw = 210, bh = 64, gap = 18;
+        const int x0 = card.getX() + 36, y0 = card.getY() + 134;
+        for (int i = 0; i < buttons.size(); ++i) buttons[i]->setBounds (x0 + (i % 3) * (bw + gap), y0 + (i / 3) * (bh + 30), bw, bh);
+        const int w = 3 * bw + 2 * gap;
+        tutorial.setBounds (x0, card.getBottom() - 132, w, 42);
+        loop.setBounds (x0, card.getBottom() - 84, w / 2 - 4, 32);
+        open.setBounds (x0 + w / 2 + 4, card.getBottom() - 84, w / 2 - 4, 32);
+        for (int i = 0; i < recents.size(); ++i) recents[i]->setBounds (card.getRight() - 230, y0 + 4 + i * 34, 190, 28);
+        mine.setBounds (card.getRight() - 230, card.getBottom() - 132, 190, 42);
+        live.setBounds (card.getRight() - 230, card.getBottom() - 84, 190, 32);
+    }
+private:
+    Rectangle<int> cardRect() const { return getLocalBounds().withSizeKeepingCentre (980, 580); }
+    AppState& st;
+    OwnedArray<TextButton> buttons, recents;
+    StringArray blurbLabels;
+    TextButton open, tutorial, loop, mine, live;
+};
+
+// ------------------------------------------------------------------------------------------------ export
+class ExportJob : public ThreadWithProgressWindow
+{
+public:
+    ExportJob (Engine& e, File m, File stems, Engine::ExportOptions o, int b)
+        : ThreadWithProgressWindow ("Rendering your song...", true, false), engine (e), master (std::move (m)), stemDir (std::move (stems)), opt (o), bits (b) {}
+    void run() override { ok = engine.exportAudio (master, stemDir, opt, bits, [this] (float p) { setProgress (p); }); }
+    bool ok = false;
+private:
+    Engine& engine; File master, stemDir; Engine::ExportOptions opt; int bits;
+};
+
+// ------------------------------------------------------------------------------------------------ the workspace behind the floating windows
+struct Workspace : public Component
+{
+    void paint (Graphics& g) override
+    {
+        if (custom.isValid())
+        {
+            g.drawImage (custom, getLocalBounds().toFloat(), RectanglePlacement::fillDestination);
+            g.fillAll (Colours::black.withAlpha (0.55f));
+        }
+        else g.drawImageAt (cache.get (getWidth(), getHeight(), 1.0f), 0, 0);
+    }
+    void setBackground (const String& path) { custom = path.isNotEmpty() ? ImageFileFormat::loadFrom (File (path)) : Image(); repaint(); }
+    art::BackdropCache cache;
+    Image custom;
+};
+
+// ------------------------------------------------------------------------------------------------ main component
+class MainComponent : public Component, public DragAndDropContainer, public MenuBarModel, private Timer, private ChangeListener, public KeyListener
+{
+public:
+    MainComponent()
+        : browser (st), playlist (st), rack (st), piano (st), mixer (st), loopStarter (st), assistant (st), keyboard (st), editor (st),
+          tempo (st), timeDisp (st), scope (st), cpu (st), patSong (st), tutorial (*this), start (st)
+    {
+        setLookAndFeel (&laf);
+        LookAndFeel::setDefaultLookAndFeel (&laf);
+        Packs::ensureBuilt();
+
+        // ---- menu + top bar
+        menuBar.setModel (this);
+        addAndMakeVisible (menuBar);
+        for (auto* b : { &playB, &stopB, &recB, &metroB, &undoB, &redoB, &saveB, &exportB,
+                         &winPlaylist, &winRack, &winPiano, &winMixer, &winBrowser, &winPlugins, &winLoop, &winAssistant, &winLogger, &winLive, &micB, &tutorialsB, &settingsB })
+            addAndMakeVisible (b);
+        winLive.setComponentID ("winLive");
+        winLive.onClick = [this] { livePanel.toggleVisible (defaultRect (7)); };
+        addAndMakeVisible (peopleDots);
+        peopleDots.onClick = [this] { livePanel.showAt (defaultRect (7)); };
+        collab.onBeforeReplace = [this] { closePluginWindows(); editPanel.setVisible (false); };
+        collab.onJoined = [this] { start.setVisible (false); refreshTop(); playlist.toFront (false); };
+        playB.setComponentID ("playButton"); recB.setComponentID ("recordButton"); exportB.setComponentID ("exportButton");
+        settingsB.setComponentID ("settingsButton"); tutorialsB.setComponentID ("tutorialsButton");
+        winPlaylist.setComponentID ("winPlaylist"); winRack.setComponentID ("winRack"); winPiano.setComponentID ("winPiano"); winMixer.setComponentID ("winMixer");
+        winLoop.setComponentID ("winLoop"); winAssistant.setComponentID ("winAssistant"); winLogger.setComponentID ("winLogger");
+        playB.onClick = [this] { st.engine.togglePlay(); };
+        stopB.onClick = [this] { stopTransport(); };
+        recB.onClick = [this] { toggleRecord(); };
+        metroB.onClick = [this] { st.engine.metronome = ! st.engine.metronome; };
+        undoB.onClick = [this] { st.undo(); }; redoB.onClick = [this] { st.redo(); };
+        saveB.onClick = [this] { saveProject (false); };
+        exportB.onClick = [this] { exportDialog(); };
+        winPlaylist.onClick = [this] { playlist.toFront (false); playlistFront(); };
+        winRack.onClick = [this] { rackPanel.toggleVisible (defaultRect (0)); };
+        winPiano.onClick = [this] { pianoPanel.toggleVisible (defaultRect (1)); };
+        winMixer.onClick = [this] { mixerPanel.toggleVisible (defaultRect (2)); };
+        winBrowser.onClick = [this] { browser.setVisible (! browser.isVisible()); resized(); };
+        winPlugins.onClick = [this] { mixer.openScanner(); };
+        winLoop.onClick = [this] { loopPanel.toggleVisible (defaultRect (3)); };
+        winAssistant.onClick = [this] { assistantPanel.toggleVisible (defaultRect (4)); assistant.focusInput(); };
+        winLogger.onClick = [this] { saveLogger(); };
+        micB.onClick = [this] { st.engine.monitorInput = ! st.engine.monitorInput; if (st.notify) st.notify (st.engine.monitorInput ? "Input monitoring ON: you hear your mic through the armed track." : "Input monitoring OFF."); };
+        tutorialsB.onClick = [this] { showTutorialMenu(); };
+        settingsB.onClick = [this] { showAudioSettings(); };
+        addAndMakeVisible (tempo); addAndMakeVisible (timeDisp); addAndMakeVisible (scope); addAndMakeVisible (cpu); addAndMakeVisible (patSong);
+        patSong.onChange = [this] { repaint(); };
+
+        addAndMakeVisible (masterVol); masterVol.setRange (0, 1.25); masterVol.setValue (0.8, dontSendNotification);
+        masterVol.setSliderStyle (Slider::LinearHorizontal); masterVol.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+        masterVol.onValueChange = [this] { st.edit ([this] (Project& p) { p.mixer[0]->volume = (float) masterVol.getValue(); }); };
+        setHelp (masterVol, "Master volume");
+        addAndMakeVisible (masterPitch); masterPitch.setRange (-12, 12, 1); masterPitch.setDoubleClickReturnValue (true, 0);
+        masterPitch.onValueChange = [this] { st.engine.masterPitch = (float) masterPitch.getValue(); };
+        setHelp (masterPitch, "Master pitch: transposes every instrument (semitones). Double-click to reset.");
+
+        addAndMakeVisible (patternBox);
+        patternBox.onChange = [this] { const int i = patternBox.getSelectedId() - 1; if (i >= 0) { st.engine.currentPattern = i; playlist.brush.kind = Clip::PatternClip; st.sendChangeMessage(); } };
+        setHelp (patternBox, "The pattern you're editing in the Channel Rack and Piano Roll (and the one the Playlist places)");
+        addAndMakeVisible (newPatB); newPatB.setComponentID ("newPattern");
+        newPatB.onClick = [this] { newPattern(); };
+
+        // ---- browser + workspace
+        addAndMakeVisible (browser);
+        browser.onOpenProject = [this] (const File& f) { openFile (f); };
+        browser.onAddSample = [this] (const File& f) { st.addChannel (AppState::makeSampler (f)); rackPanel.showAt (defaultRect (0)); };
+        browser.onTemplate = [this] (const String& n) { newFromTemplate (n); };
+        browser.onAddPlugin = [this] (const PluginDescription& d)
+        {
+            if (d.isInstrument) { rackPanel.showAt (defaultRect (0)); rack.addInstrument (d); return; }
+            mixerPanel.showAt (defaultRect (2)); mixer.addToSelected (d);
+        };
+        browser.onAddSynth = [this] (int i) { st.addChannel (AppState::makeSynth (i)); rackPanel.showAt (defaultRect (0)); };
+        browser.onSelectPattern = [this] (int i) { st.engine.currentPattern = i; st.sendChangeMessage(); rackPanel.showAt (defaultRect (0)); };
+        addAndMakeVisible (workspace);
+        workspace.addAndMakeVisible (playlist);
+        playlist.onOpenPattern = [this] (int p) { st.engine.currentPattern = p; st.sendChangeMessage(); rackPanel.showAt (defaultRect (0)); };
+        playlist.onImportAudio = [this] (const File& f, int t, double s) { importAudio (f, t, s); };
+        playlist.onStateChanged = [this] { refreshTop(); };
+        auto automate = [this] (AutoTarget t, const String& n, float v) { playlist.addAutomationClip (t, n, v); };
+        rack.onOpenPianoRoll = [this] (int c) { st.selectChannel (c); piano.scrollToNotes(); pianoPanel.showAt (defaultRect (1)); };
+        rack.onAutomate = automate;
+        rack.onOpenInstrument = [this] (int c) { mixer.openInstrumentEditor (c); };
+        mixer.loadFLPreset = [] (AudioPluginInstance& pl, const File& f, String& err) { return fl::loadPluginPreset (pl, f, err); };
+        mixer.onLoadFLInsertPreset = [this] (int t) 
+        {
+            chooser = std::make_unique<FileChooser> ("Load an FL Studio mixer preset onto this track", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Image-Line"), "*.fst");
+            chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this, t] (const FileChooser& fc) { if (fc.getResult().existsAsFile()) importFLPreset (fc.getResult(), t); });
+        };
+        mixer.onAutomate = automate;
+        rack.setComponentID ("channelRack"); piano.setComponentID ("pianoRoll");
+        for (auto* p : { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel }) workspace.addChildComponent (p);
+        livePanel.setContent (&collabPanel);
+        keysPanel.setContent (&keyboard);
+        editPanel.setContent (&editor);
+        playlist.onEditAudio = [this] (int a) { editor.open (a); editPanel.showAt (defaultRect (6)); };
+        rackPanel.setContent (&rack); pianoPanel.setContent (&piano); mixerPanel.setContent (&mixer);
+        loopPanel.setContent (&loopStarter); assistantPanel.setContent (&assistant);
+        assistant.addPlugin = [this] (int t, const PluginDescription& d) { const int s = st.firstEmptySlot (t); if (s >= 0) mixer.loadPlugin (t, s, d, false); };
+        assistant.rollLoop = [this] (const String& g) { loopPanel.showAt (defaultRect (3)); loopStarter.rollGenre (g); };
+        assistant.organizeMixer = [this] { organizeMixer(); };
+        assistant.addZoneTune = [this] (int t) { mixer.addZoneTuneTo (t); };
+
+        // ---- overlays
+        addChildComponent (tutorial);
+        tutorial.onFinished = [this] { hint = {}; };
+        addChildComponent (start);
+        start.onTemplate = [this] (const String& n) { newFromTemplate (n); };
+        start.onOpen = [this] { start.setVisible (false); openProject(); };
+        start.onTutorial = [this] { newFromTemplate ("Empty"); startLesson (0); };
+        start.onLoopStarter = [this] { newFromTemplate ("Empty"); loopPanel.showAt (defaultRect (3)); loopStarter.roll(); };
+        start.onRecent = [this] (const File& f) { openFile (f); };
+        start.onLiveSession = [this] { start.setVisible (false); livePanel.showAt (defaultRect (7)); };
+        browser.onPresetFile = [this] (const File& f) { openPresetFile (f); };
+        st.notify = [this] (const String& m) { hint = m; hintTime = Time::getMillisecondCounter(); repaint (hintArea()); };
+        Desktop::getInstance().addGlobalMouseListener (this);
+
+        // ---- audio
+        st.deviceManager.initialise (2, 2, loadDeviceState().get(), true);
+        st.deviceManager.addAudioCallback (&st.engine);
+        if (st.deviceManager.getCurrentAudioDevice() == nullptr) st.engine.prepareOffline (44100.0, 512);
+        st.addChangeListener (this);
+
+        ProjectIO::applyTemplate (st, "Trap");
+        start.setVisible (true);
+        laf.setupColours();
+        workspace.setBackground (st.bgImage);
+        if (std::abs (st.uiScale - 1.0f) > 0.01f) Desktop::getInstance().setGlobalScaleFactor (st.uiScale);
+        MessageManager::callAsync ([sp = Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->loadLayout ("auto", false); });
+        // crash recovery: if last session didn't close cleanly and there's an autosave, offer it
+        {
+            const bool crashed = runningFlag().existsAsFile();
+            runningFlag().replaceWithText ("running");
+            if (crashed && autosaveFile().existsAsFile())
+                MessageManager::callAsync ([this]
+                {
+                    AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, "Recover your work?",
+                        "Zone Studios didn't close properly last time. Do you want to open the autosave from " + autosaveFile().getLastModificationTime().toString (true, true) + "?",
+                        "Recover", "No thanks", nullptr, ModalCallbackFunction::create ([this] (int r) { if (r == 1) { openFile (autosaveFile()); st.dirty = true; } }));
+                });
+        }
+        addKeyListener (this);
+        setWantsKeyboardFocus (true);
+        setSize (1600, 980);
+        startTimerHz (24);
+        refreshTop();
+    }
+
+    ~MainComponent() override
+    {
+        runningFlag().deleteFile();
+        saveLayout ("auto");
+        st.saveSettings();
+        Desktop::getInstance().removeGlobalMouseListener (this);
+        saveDeviceState();
+        mixer.closeAllEditors();
+        st.deviceManager.removeAudioCallback (&st.engine);
+        st.removeChangeListener (this);
+        st.notify = nullptr;
+        menuBar.setModel (nullptr);
+        setLookAndFeel (nullptr);
+        LookAndFeel::setDefaultLookAndFeel (nullptr);
+    }
+
+    std::function<void (const String&)> onTitleChanged;
+    bool hasUnsavedChanges() const { return st.dirty; }
+    void saveAndThen (std::function<void (bool)> then) { saveProject (false, std::move (then)); }
+
+    // ------------------------------------------------------------ painting
+    void paint (Graphics& g) override
+    {
+        // top bar with scale texture
+        auto top = getLocalBounds().removeFromTop (topH).toFloat();
+        ColourGradient gr (Colour (0xff2a0509), 0, 0, Colour (0xff0a0203), 0, top.getBottom(), false);
+        g.setGradientFill (gr); g.fillRect (top);
+        g.setTiledImageFill (art::tile (2), 0, 0, 0.22f); g.fillRect (top);
+        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRect (top.withTrimmedTop (topH * 0.5f));
+        art::drawEmblem (g, Rectangle<float> (6, 4, 52, 52));
+        art::drawLogo (g, Rectangle<float> (60, 6, 230, 46));
+        art::drawEye (g, Rectangle<float> (top.getRight() - 120, 10, 100, 40), 0.8f);
+        g.setColour (col::accent.withAlpha (0.55f)); g.drawHorizontalLine (topH - 1, 0, (float) getWidth());
+        g.setColour (Colour (0xff3a0e14)); g.drawHorizontalLine (rowH, 300, top.getRight() - 140);
+        // project name
+        g.setColour (col::dim); g.setFont (zfont (11.0f));
+        g.drawText (st.project.name + (st.dirty ? " *" : ""), 64, 56, 220, 16, Justification::centredLeft);
+        // hint panel (like FL's hint bar)
+        auto hr = hintArea().toFloat();
+        g.setColour (Colour (0xff0a0203)); g.fillRoundedRectangle (hr, 4);
+        g.setColour (Colour (0xff3a1016)); g.drawRoundedRectangle (hr.reduced (0.5f), 4, 1);
+        art::drawEmblem (g, hr.removeFromLeft (hr.getHeight()).reduced (4));
+        const String text = platformText (hoverHelp.isNotEmpty() ? hoverHelp : (hint.isNotEmpty() ? hint : String ("Hover anything to see what it does.  Space = play   F5-F9 = windows")));
+        g.setColour (hoverHelp.isNotEmpty() || hint.isNotEmpty() ? col::bone : col::dim); g.setFont (zfont (11.5f));
+        g.drawFittedText ((hoverHelp.isEmpty() && hint.isEmpty() ? String ("Zone Studios\n") : String()) + text, hr.reduced (4, 2).toNearestInt(), Justification::centredLeft, 2);
+        // bottom bar
+        auto bot = getLocalBounds().removeFromBottom (botH);
+        g.setColour (Colour (0xff080203)); g.fillRect (bot);
+        g.setColour (Colour (0xff3a0e14)); g.drawHorizontalLine (bot.getY(), 0, (float) getWidth());
+        g.setColour (col::accent.withAlpha (0.8f)); g.setFont (zfont (12.0f, true));
+        g.drawText ("Z O N E      S T U D I O S", bot, Justification::centred);
+        // metronome / monitoring state
+        metroB.setToggleState (st.engine.metronome, dontSendNotification);
+        micB.setToggleState (st.engine.monitorInput, dontSendNotification);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto top = r.removeFromTop (topH);
+        auto row1 = top.removeFromTop (rowH).withTrimmedLeft (296).withTrimmedRight (130);
+        menuBar.setBounds (row1.removeFromLeft (420).reduced (0, 6));
+        row1.removeFromLeft (8);
+        patSong.setBounds (row1.removeFromLeft (44).reduced (0, 3));
+        row1.removeFromLeft (6);
+        for (auto* b : { &playB, &stopB, &recB }) { b->setBounds (row1.removeFromLeft (30).reduced (0, 4)); row1.removeFromLeft (3); }
+        row1.removeFromLeft (8);
+        tempo.setBounds (row1.removeFromLeft (98).reduced (0, 5));
+        row1.removeFromLeft (8);
+        timeDisp.setBounds (row1.removeFromLeft (170));
+        row1.removeFromLeft (8);
+        scope.setBounds (row1.removeFromLeft (120).reduced (0, 5));
+        row1.removeFromLeft (8);
+        cpu.setBounds (row1.removeFromLeft (140).reduced (0, 4));
+
+        auto row2 = top.withTrimmedLeft (296).withTrimmedRight (8);
+        masterVol.setBounds (row2.removeFromLeft (90).reduced (0, 8)); row2.removeFromLeft (4);
+        masterPitch.setBounds (row2.removeFromLeft (30).reduced (0, 3)); row2.removeFromLeft (10);
+        for (auto* b : { &metroB, &micB, &undoB, &redoB, &saveB, &exportB }) { b->setBounds (row2.removeFromLeft (32).reduced (1, 4)); }
+        row2.removeFromLeft (10);
+        patternBox.setBounds (row2.removeFromLeft (170).reduced (0, 6)); newPatB.setBounds (row2.removeFromLeft (28).reduced (2, 7));
+        row2.removeFromLeft (10);
+        for (auto* b : { &winPlaylist, &winRack, &winPiano, &winMixer, &winBrowser, &winPlugins, &winLoop, &winAssistant, &winLogger, &winLive, &tutorialsB, &settingsB })
+            b->setBounds (row2.removeFromLeft (34).reduced (1, 3));
+        if (collab.inSession()) { row2.removeFromLeft (6); peopleDots.setBounds (row2.removeFromLeft (jmin (200, 19 * (int) collab.people.size() + 46))); }
+        else peopleDots.setBounds ({});
+        hintX = row2.getX() + 10;
+
+        r.removeFromBottom (botH);
+        if (browser.isVisible()) browser.setBounds (r.removeFromLeft (230));
+        workspace.setBounds (r);
+        playlist.setBounds (workspace.getLocalBounds().reduced (4));
+        tutorial.setBounds (getLocalBounds());
+        start.setBounds (getLocalBounds());
+    }
+
+    // ------------------------------------------------------------ MenuBarModel
+    StringArray getMenuBarNames() override { return { "FILE", "EDIT", "ADD", "PATTERNS", "VIEW", "OPTIONS", "TOOLS", "HELP" }; }
+    PopupMenu getMenuForIndex (int, const String& name) override
+    {
+        PopupMenu m;
+        auto item = [&] (int id, const String& text, const String& key = {}, bool enabled = true, bool ticked = false)
+        { PopupMenu::Item it (text); it.itemID = id; it.isEnabled = enabled; it.isTicked = ticked; it.shortcutKeyDescription = platformText (key); m.addItem (it); };
+        if (name == "FILE")
+        {
+            PopupMenu tm; for (auto t : { "Trap", "Drill", "Underground", "Pop", "R&B", "Empty" }) tm.addItem (100 + StringArray { "Trap", "Drill", "Underground", "Pop", "R&B", "Empty" }.indexOf (t), t);
+            userTemplates = Presets::templates();
+            if (! userTemplates.isEmpty()) tm.addSeparator();
+            for (int i = 0; i < jmin (80, userTemplates.size()); ++i) tm.addItem (120 + i, userTemplates[i].getFileNameWithoutExtension() + "  (mine)");
+            m.addSubMenu ("New from template", tm);
+            item (1, "Open...", "Cmd+O");
+            PopupMenu rm; for (int i = 0; i < st.recentFiles.size(); ++i) rm.addItem (200 + i, File (st.recentFiles[i]).getFileNameWithoutExtension());
+            m.addSubMenu ("Open recent", rm, ! st.recentFiles.isEmpty());
+            item (2, "Save", "Cmd+S"); item (3, "Save as...", "Shift+Cmd+S");
+            item (17, "Save as template...");
+            m.addSeparator();
+            item (4, "Export song / stems...", "Cmd+E");
+            item (5, "Import audio file...");
+            item (9000, "Import FL Studio project (.flp)...");
+            item (9001, "Load FL Studio preset (.fst) - channel or mixer insert...");
+            m.addSeparator();
+            item (6, "Show backups folder"); item (7, "Show recordings folder");
+            m.addSeparator();
+            item (8, "Project info (title, artist, notes)...");
+            item (9, "Collect all samples into the project folder");
+            item (18, "Export project as a zip (with all samples)...");
+            item (19, "Export whole song as MIDI...");
+        }
+        else if (name == "EDIT")
+        {
+            item (10, "Undo", "Cmd+Z", st.canUndo()); item (11, "Redo", "Shift+Cmd+Z", st.canRedo());
+        }
+        else if (name == "ADD")
+        {
+            PopupMenu dm; for (int k = 0; k < (int) DrumKind::NumKinds; ++k) dm.addItem (300 + k, drumName ((DrumKind) k));
+            PopupMenu sm; for (int i = 0; i < (int) synthPresets().size(); ++i) sm.addItem (320 + i, synthPresets()[(size_t) i].name);
+            m.addSubMenu ("Drum", dm); m.addSubMenu ("Synth", sm);
+            item (12, "Sample from a file...");
+            m.addSeparator();
+            item (13, "Automation clip: master volume"); item (14, "Automation clip: tempo");
+            item (15, "Automation clip: selected mixer track volume"); item (16, "Automation clip: selected channel brightness");
+            PopupMenu pm;
+            for (int t = 0; t < kNumMixerTracks; ++t)
+                for (int s = 0; s < kSlotsPerTrack; ++s)
+                    if (auto* pl = st.project.mixer[(size_t) t]->slots[(size_t) s].get())
+                    {
+                        PopupMenu params; auto ps = pl->getParameters();
+                        for (int k = 0; k < jmin (40, ps.size()); ++k) params.addItem (10000 + t * 1000 + s * 100 + k, ps[k]->getName (40));
+                        pm.addSubMenu ((t == 0 ? String ("Master") : "Insert " + String (t)) + ": " + pl->getName(), params);
+                    }
+            m.addSubMenu ("Automation clip: plugin parameter", pm, pm.getNumItems() > 0);
+        }
+        else if (name == "PATTERNS")
+        {
+            item (20, "New pattern", "F4"); item (21, "Clone pattern"); item (22, "Rename pattern..."); item (23, "Delete pattern", {}, st.project.patterns.size() > 1);
+            m.addSeparator();
+            for (int i = 0; i < (int) st.project.patterns.size(); ++i) item (400 + i, st.project.patterns[(size_t) i].name, {}, true, i == st.engine.currentPattern.load());
+        }
+        else if (name == "VIEW")
+        {
+            item (30, "Playlist", "F5"); item (31, "Channel Rack", "F6"); item (32, "Piano Roll", "F7"); item (33, "Mixer", "F9");
+            item (34, "Browser", "Alt+F8", true, browser.isVisible()); item (35, "Loop Starter"); item (36, "Zone Assistant");
+            item (38, "Piano keyboard (play with mouse or computer keys)", "F3");
+            item (39, "Live Session (make music together online)", {}, true, collab.inSession());
+            m.addSeparator(); item (37, "Reset window layout");
+        }
+        else if (name == "OPTIONS")
+        {
+            item (40, "Audio settings (input / output)...");
+            PopupMenu bits; bits.addItem (41, "16-bit", true, st.recordBits == 16); bits.addItem (42, "24-bit", true, st.recordBits == 24); bits.addItem (43, "32-bit float", true, st.recordBits == 32);
+            m.addSubMenu ("Recording format", bits);
+            item (44, "Metronome", {}, true, st.engine.metronome); item (45, "Hear mic while recording (monitoring)", {}, true, st.engine.monitorInput);
+            PopupMenu ci; ci.addItem (800, "Off", true, st.countInBars == 0); ci.addItem (801, "1 bar", true, st.countInBars == 1); ci.addItem (802, "2 bars", true, st.countInBars == 2);
+            m.addSubMenu ("Count-in before recording", ci);
+            PopupMenu mv; for (int v : { 25, 50, 75, 100, 150 }) mv.addItem (810 + v, String (v) + "%", true, std::abs (st.metroVol * 100 - v) < 1);
+            m.addSubMenu ("Metronome volume", mv);
+            m.addSeparator();
+            PopupMenu th; for (int i = 0; i < (int) col::themes().size(); ++i) th.addItem (1000 + i, col::themes()[(size_t) i].name, true, st.theme == i);
+            m.addSubMenu ("Colour theme", th);
+            PopupMenu sc; for (int v : { 75, 85, 100, 115, 125, 150 }) sc.addItem (1100 + v, String (v) + "%", true, std::abs (st.uiScale * 100 - v) < 1);
+            m.addSubMenu ("Interface size", sc);
+            PopupMenu bg; bg.addItem (1300, "Choose an image..."); bg.addItem (1301, "Use the serpent artwork", st.bgImage.isNotEmpty());
+            m.addSubMenu ("Background", bg);
+            PopupMenu lay;
+            for (int i = 1; i <= 3; ++i) { lay.addItem (1400 + i, "Save layout " + String (i)); }
+            lay.addSeparator();
+            for (int i = 1; i <= 3; ++i) lay.addItem (1410 + i, "Load layout " + String (i), st.layouts->getChildByName ("L" + String (i)) != nullptr);
+            m.addSubMenu ("Window layouts", lay);
+            item (46, "Record MIDI keyboard notes", {}, true, st.engine.midiRecord);
+            m.addSeparator();
+            item (47, "Plugin manager (scan plugins)..."); item (48, "Find ZoneTune");
+            PopupMenu links;
+            for (int i = 0; i < (int) st.project.midiLinks.size(); ++i) links.addItem (700 + i, "CC " + String (st.project.midiLinks[(size_t) i].cc) + "  ->  " + st.project.midiLinks[(size_t) i].name + "   (click to remove)");
+            if (! st.project.midiLinks.empty()) { links.addSeparator(); links.addItem (49, "Remove all MIDI links"); }
+            m.addSubMenu ("MIDI controller links", links, ! st.project.midiLinks.empty());
+        }
+        else if (name == "TOOLS")
+        {
+            item (50, "Audio Logger: save the last 60 seconds", "Cmd+L"); item (51, "Loop Starter"); item (52, "Zone Assistant", "Cmd+K");
+            item (53, "Organize mixer (one named insert per sound)"); item (54, "Arm vocals + add ZoneTune");
+            m.addSeparator();
+            item (55, "Remix a song (import, find BPM, split into rough stems)...");
+            item (56, "Open an audio file in Zone Edit...");
+        }
+        else if (name == "HELP")
+        {
+            PopupMenu tm; auto ls = makeLessons();
+            for (int i = 0; i < (int) ls.size(); ++i) tm.addItem (600 + i, String (i + 1) + ". " + ls[(size_t) i].name);
+            m.addSubMenu ("Tutorials", tm);
+            item (60, "Keyboard shortcuts"); item (61, "About Zone Studios");
+        }
+        return m;
+    }
+    void menuItemSelected (int id, int) override
+    {
+        if (id >= 100 && id < 106) newFromTemplate (StringArray { "Trap", "Drill", "Underground", "Pop", "R&B", "Empty" }[id - 100]);
+        else if (id >= 120 && id < 200 && isPositiveAndBelow (id - 120, userTemplates.size())) newFromTemplate ("file:" + userTemplates[id - 120].getFullPathName());
+        else if (id >= 200 && id < 220 && isPositiveAndBelow (id - 200, st.recentFiles.size())) openFile (File (st.recentFiles[id - 200]));
+        else if (id >= 300 && id < 300 + (int) DrumKind::NumKinds) { st.addChannel (AppState::makeDrum ((DrumKind) (id - 300))); rackPanel.showAt (defaultRect (0)); }
+        else if (id >= 320 && id < 320 + (int) synthPresets().size()) { st.addChannel (AppState::makeSynth (id - 320)); rackPanel.showAt (defaultRect (0)); }
+        else if (id >= 400 && id < 600) { st.engine.currentPattern = id - 400; st.sendChangeMessage(); }
+        else if (id >= 600 && id < 700) startLesson (id - 600);
+        else if (id >= 800 && id <= 802) { st.countInBars = id - 800; st.saveSettings(); }
+        else if (id >= 810 && id <= 960) { st.metroVol = (id - 810) / 100.0f; st.engine.metroVolume = st.metroVol; st.saveSettings(); }
+        else if (id >= 1000 && id < 1100) { st.theme = id - 1000; col::applyTheme (st.theme); laf.setupColours(); sendLookAndFeelChange(); repaintAll (this); st.saveSettings(); }
+        else if (id >= 1100 && id < 1300) { st.uiScale = (id - 1100) / 100.0f; Desktop::getInstance().setGlobalScaleFactor (st.uiScale); st.saveSettings(); }
+        else if (id == 1300)
+        {
+            chooser = std::make_unique<FileChooser> ("Choose a background image", File::getSpecialLocation (File::userPicturesDirectory), "*.png;*.jpg;*.jpeg");
+            chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
+            { if (fc.getResult().existsAsFile()) { st.bgImage = fc.getResult().getFullPathName(); workspace.setBackground (st.bgImage); st.saveSettings(); } });
+        }
+        else if (id == 1301) { st.bgImage = {}; workspace.setBackground ({}); st.saveSettings(); }
+        else if (id > 1400 && id <= 1403) { saveLayout ("L" + String (id - 1400)); if (st.notify) st.notify ("Window layout " + String (id - 1400) + " saved."); }
+        else if (id > 1410 && id <= 1413) loadLayout ("L" + String (id - 1410), true);
+        else if (id >= 700 && id < 800) { const int k = id - 700; st.edit ([k] (Project& p) { if (isPositiveAndBelow (k, (int) p.midiLinks.size())) p.midiLinks.erase (p.midiLinks.begin() + k); }); }
+        else if (id >= 10000)
+        {
+            const int t = (id - 10000) / 1000, s = ((id - 10000) % 1000) / 100, k = (id - 10000) % 100;
+            if (auto* pl = st.project.mixer[(size_t) t]->slots[(size_t) s].get())
+            {
+                AutoTarget tg; tg.kind = AutoTarget::PluginParam; tg.index = t; tg.slot = s; tg.param = k;
+                playlist.addAutomationClip (tg, pl->getName() + " " + pl->getParameters()[k]->getName (24), pl->getParameters()[k]->getValue());
+            }
+        }
+        switch (id)
+        {
+            case 1: openProject(); break;
+            case 2: saveProject (false); break;
+            case 3: saveProject (true); break;
+            case 4: exportDialog(); break;
+            case 5: importDialog(); break;
+            case 6: AppState::backupDir().revealToUser(); break;
+            case 8: projectInfo(); break;
+            case 9: collectSamples(); break;
+            case 18: zipProject(); break;
+            case 17: saveAsTemplate(); break;
+            case 9000:
+                chooser = std::make_unique<FileChooser> ("Import an FL Studio project", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Image-Line"), "*.flp");
+                chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) { if (fc.getResult().existsAsFile()) importFLProject (fc.getResult()); });
+                break;
+            case 9001:
+                chooser = std::make_unique<FileChooser> ("Load an FL Studio preset", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Image-Line"), "*.fst");
+                chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) { if (fc.getResult().existsAsFile()) importFLPreset (fc.getResult(), st.selectedMixer); });
+                break;
+            case 19: exportSongMidi(); break;
+            case 7: AppState::recordedDir().revealToUser(); break;
+            case 10: st.undo(); break;
+            case 11: st.redo(); break;
+            case 12:
+                chooser = std::make_unique<FileChooser> ("Choose a sample", Packs::root(), "*.wav;*.aif;*.aiff;*.mp3;*.flac");
+                chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) { if (fc.getResult().existsAsFile()) st.addChannel (AppState::makeSampler (fc.getResult())); });
+                break;
+            case 13: { AutoTarget t; t.kind = AutoTarget::MixerVolume; t.index = 0; playlist.addAutomationClip (t, "Master Volume", st.project.mixer[0]->volume / 1.25f); break; }
+            case 14: { AutoTarget t; t.kind = AutoTarget::Tempo; playlist.addAutomationClip (t, "Tempo", (float) ((st.project.bpm - 60.0) / 140.0)); break; }
+            case 15: { AutoTarget t; t.kind = AutoTarget::MixerVolume; t.index = st.selectedMixer; playlist.addAutomationClip (t, st.project.mixer[(size_t) st.selectedMixer]->name + " Volume", st.project.mixer[(size_t) st.selectedMixer]->volume / 1.25f); break; }
+            case 16:
+                if (isPositiveAndBelow (st.selectedChannel, (int) st.project.channels.size()))
+                { AutoTarget t; t.kind = AutoTarget::SynthCutoff; t.index = st.selectedChannel; auto& c = st.project.channels[(size_t) st.selectedChannel];
+                  playlist.addAutomationClip (t, c.name + " Brightness", (float) (std::log (c.synth.cutoff / 40.0) / std::log (500.0))); }
+                break;
+            case 20: newPattern(); break;
+            case 21: st.edit ([this] (Project& p) { auto np = st.currentPattern(); np.name << " (clone)"; p.patterns.push_back (np); }); st.engine.currentPattern = (int) st.project.patterns.size() - 1; st.sendChangeMessage(); break;
+            case 22: renamePattern(); break;
+            case 23: deletePattern(); break;
+            case 30: playlist.toFront (false); break;
+            case 31: rackPanel.showAt (defaultRect (0)); break;
+            case 32: pianoPanel.showAt (defaultRect (1)); break;
+            case 33: mixerPanel.showAt (defaultRect (2)); break;
+            case 34: browser.setVisible (! browser.isVisible()); resized(); break;
+            case 35: loopPanel.showAt (defaultRect (3)); break;
+            case 36: assistantPanel.showAt (defaultRect (4)); assistant.focusInput(); break;
+            case 37: { int i = 0; for (auto* p : { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel }) p->setBounds (defaultRect (i++)); break; }
+            case 38: keysPanel.showAt (defaultRect (5)); keyboard.focusKeys(); break;
+            case 39: livePanel.showAt (defaultRect (7)); break;
+            case 49: st.edit ([] (Project& p) { p.midiLinks.clear(); }); break;
+            case 40: showAudioSettings(); break;
+            case 41: st.recordBits = 16; st.saveSettings(); break;
+            case 42: st.recordBits = 24; st.saveSettings(); break;
+            case 43: st.recordBits = 32; st.saveSettings(); break;
+            case 44: st.engine.metronome = ! st.engine.metronome; break;
+            case 45: st.engine.monitorInput = ! st.engine.monitorInput; break;
+            case 46: st.engine.midiRecord = ! st.engine.midiRecord; break;
+            case 47: mixer.openScanner(); break;
+            case 48: mixer.findZoneTune ([this] { if (st.notify) st.notify ("ZoneTune found - it's in every mixer slot menu now."); }); break;
+            case 50: saveLogger(); break;
+            case 51: loopPanel.showAt (defaultRect (3)); break;
+            case 52: assistantPanel.showAt (defaultRect (4)); assistant.focusInput(); break;
+            case 53: organizeMixer(); break;
+            case 54: st.engine.armedTrack = 2; st.selectedMixer = 2; mixerPanel.showAt (defaultRect (2)); mixer.addZoneTuneTo (2); break;
+            case 55: remixSong(); break;
+            case 56:
+                chooser = std::make_unique<FileChooser> ("Open audio in Zone Edit", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
+                chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
+                {
+                    if (! fc.getResult().existsAsFile()) return;
+                    int t = 0; for (auto& c : st.project.clips) t = jmax (t, c.track + 1);
+                    importAudio (fc.getResult(), jmin (t, kNumPlaylistTracks - 1), 0);
+                    editor.open ((int) st.project.assets.size() - 1); editPanel.showAt (defaultRect (6));
+                });
+                break;
+            case 60: showShortcuts(); break;
+            case 61: AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Zone Studios 2.0", "Your own DAW. Beats, melodies, vocals with ZoneTune, mixing and tutorials.\nAll sounds in the Zone Starter Kit are generated by Zone Studios and are yours to use."); break;
+            default: break;
+        }
+        refreshTop();
+    }
+
+    // ------------------------------------------------------------ keys
+    bool keyPressed (const KeyPress& k, Component*) override
+    {
+        if (dynamic_cast<TextEditor*> (getCurrentlyFocusedComponent()) != nullptr) return false;
+        const auto mods = k.getModifiers();
+        const int code = k.getKeyCode();
+        if (k == KeyPress::spaceKey) { st.engine.togglePlay(); return true; }
+        if (mods.isCommandDown())
+        {
+            if (code == 'Z') { if (mods.isShiftDown()) st.redo(); else st.undo(); return true; }
+            if (code == 'S') { saveProject (mods.isShiftDown()); return true; }
+            if (code == 'O') { openProject(); return true; }
+            if (code == 'E') { exportDialog(); return true; }
+            if (code == 'L') { saveLogger(); return true; }
+            if (code == 'K') { assistantPanel.showAt (defaultRect (4)); assistant.focusInput(); return true; }
+            return false;
+        }
+        if (code == KeyPress::F5Key) { playlist.toFront (false); return true; }
+        if (code == KeyPress::F6Key) { rackPanel.toggleVisible (defaultRect (0)); return true; }
+        if (code == KeyPress::F7Key) { pianoPanel.toggleVisible (defaultRect (1)); return true; }
+        if (code == KeyPress::F9Key) { mixerPanel.toggleVisible (defaultRect (2)); return true; }
+        if (code == KeyPress::F8Key) { browser.setVisible (! browser.isVisible()); resized(); return true; }
+        if (code == KeyPress::F4Key) { newPattern(); return true; }
+        if (code == KeyPress::F3Key) { keysPanel.toggleVisible (defaultRect (5)); keyboard.focusKeys(); return true; }
+        if (code == 'R' && ! mods.isAnyModifierKeyDown()) { toggleRecord(); return true; }
+        if (code == 'L' && ! mods.isAnyModifierKeyDown()) { st.engine.songMode = ! st.engine.songMode; st.engine.rewind(); refreshTop(); return true; }
+        return false;
+    }
+
+    // hover help (global mouse listener)
+    void mouseMove (const MouseEvent& e) override { hovered = e.eventComponent; }
+
+private:
+    // ------------------------------------------------------------ layout helpers
+    static constexpr int topH = 92, rowH = 46, botH = 20;
+    Rectangle<int> hintArea() const { return { hintX, rowH + 4, jmax (60, getWidth() - hintX - 10), topH - rowH - 8 }; }
+    Rectangle<int> defaultRect (int which) const
+    {
+        auto w = workspace.getLocalBounds();
+        switch (which)
+        {
+            case 0: return { w.getX() + 40, w.getY() + 40, jmin (1020, w.getWidth() - 80), jmin (430, w.getHeight() - 80) };
+            case 1: return { w.getX() + 70, w.getY() + 70, jmin (1150, w.getWidth() - 100), jmin (600, w.getHeight() - 100) };
+            case 2: return { w.getX() + 20, w.getBottom() - jmin (520, w.getHeight() - 40) - 10, w.getWidth() - 40, jmin (520, w.getHeight() - 40) };
+            case 3: return { w.getRight() - 600, w.getY() + 30, 580, 280 };
+            case 5: return { w.getX() + 60, w.getBottom() - 170, jmin (1100, w.getWidth() - 120), 150 };
+            case 6: return { w.getX() + 50, w.getY() + 60, jmin (1150, w.getWidth() - 100), jmin (460, w.getHeight() - 100) };
+            case 7: return { w.getRight() - 500, w.getY() + 20, 480, jmin (560, w.getHeight() - 40) };
+            default: return { w.getRight() - 560, w.getBottom() - 440, 540, 420 };
+        }
+    }
+    void playlistFront() {}
+
+    void refreshTop()
+    {
+        patternBox.clear (dontSendNotification);
+        for (int i = 0; i < (int) st.project.patterns.size(); ++i) patternBox.addItem (st.project.patterns[(size_t) i].name, i + 1);
+        patternBox.setSelectedId (st.engine.currentPattern.load() + 1, dontSendNotification);
+        masterVol.setValue (st.project.mixer[0]->volume, dontSendNotification);
+        tempo.repaint(); patSong.repaint();
+        menuItemsChanged();
+        repaint (0, 0, 300, topH);
+    }
+
+    // ------------------------------------------------------------ timer
+    void timerCallback() override
+    {
+        const bool playing = st.engine.playing.load();
+        playB.icon = playing ? art::Pause : art::Play;
+        playB.setToggleState (playing, dontSendNotification);
+        recB.setToggleState (st.engine.recording, dontSendNotification);
+        playB.repaint(); recB.repaint();
+        timeDisp.repaint(); scope.repaint(); patSong.repaint();
+        if (++tick % 12 == 0)
+        {
+            cpu.memMB = CpuRam::processMB();
+            if (auto* dev = st.deviceManager.getCurrentAudioDevice()) cpu.xruns = jmax (0, dev->getXRunCount());
+            setHelp (cpu, "CPU load and memory. Glitches = audio dropouts (raise the buffer size in Audio settings if you hear clicks). Free disk: "
+                          + String (File::getSpecialLocation (File::userMusicDirectory).getBytesFreeOnVolume() / (1024.0 * 1024 * 1024), 1) + " GB");
+        }
+        cpu.repaint();
+        handleRecording();
+        // hover help
+        String t;
+        for (auto* c = hovered.getComponent(); c != nullptr; c = c->getParentComponent())
+            if (c->getProperties().contains ("zsHelp")) { t = c->getProperties()["zsHelp"].toString(); break; }
+        if (t != hoverHelp) { hoverHelp = t; repaint (hintArea()); }
+        if (hint.isNotEmpty() && Time::getMillisecondCounter() - hintTime > 9000 && ! tutorial.isVisible()) { hint = {}; repaint (hintArea()); }
+        if (onTitleChanged) onTitleChanged ("Zone Studios - " + st.project.name + (st.dirty ? " *" : ""));
+        if (st.dirty != lastDirty) { lastDirty = st.dirty; repaint (0, 0, 300, topH); }
+        if (st.engine.midiActivity.load() > 0) { --st.engine.midiActivity; }
+        st.pollMidiLearn();
+        // autosave every 2 minutes while there are unsaved changes
+        if (st.dirty && Time::getMillisecondCounter() - lastAutosave > 120000 && ! st.engine.recording)
+        {
+            lastAutosave = Time::getMillisecondCounter();
+            const bool wasDirty = st.dirty;
+            if (ProjectIO::save (st, autosaveFile(), true)) zlog ("autosaved");
+            st.dirty = wasDirty;
+        }
+    }
+    void changeListenerCallback (ChangeBroadcaster*) override { refreshTop(); }
+
+    void stopTransport()
+    {
+        st.engine.stop();
+        st.engine.position = st.engine.songMode ? st.engine.loopStart.load() : 0.0;
+    }
+
+    // ------------------------------------------------------------ recording (audio + MIDI)
+    void toggleRecord()
+    {
+        if (st.engine.recording) { st.engine.stop(); return; }
+        auto* dev = st.deviceManager.getCurrentAudioDevice();
+        const bool hasMic = dev != nullptr && ! dev->getActiveInputChannels().isZero();
+        if (st.engine.armedTrack <= 0 && hasMic)
+        {
+            st.engine.armedTrack = 2;
+            if (st.notify) st.notify ("Recording onto the Vocals track (Insert 2). Click the round REC dot on a Playlist track to choose another.");
+        }
+        if (! hasMic && st.notify) st.notify ("No microphone selected (OPTIONS > Audio settings) - recording your MIDI keyboard only.");
+        take.clear(); midiTake.clear();
+        st.engine.recordStartSteps = st.engine.songMode ? st.engine.position.load() : 0.0;
+        if (hasMic) st.engine.songMode = true;
+        st.engine.recording = true;
+        if (st.countInBars > 0) st.engine.startCountIn (st.countInBars);
+        st.engine.play();
+    }
+
+    void handleRecording()
+    {
+        const bool rec = st.engine.recording.load();
+        if (rec) { st.engine.drainRecording (take); st.engine.drainMidiRecording (midiTake); }
+        playlist.liveTake = rec && ! take.empty() ? &take : nullptr;
+        int liveTrack = 1;
+        for (int t = 0; t < kNumPlaylistTracks; ++t) if (st.project.tracks[(size_t) t].insert == st.engine.armedTrack.load()) { liveTrack = t; break; }
+        playlist.liveTrack = liveTrack;
+        playlist.liveStart = st.engine.recordStartSteps;
+        if (wasRecording && ! rec)
+        {
+            st.engine.drainRecording (take); st.engine.drainMidiRecording (midiTake);
+            if (take.size() > 2000) commitTake (liveTrack);
+            if (! midiTake.empty()) commitMidi();
+            take.clear(); midiTake.clear();
+        }
+        wasRecording = rec;
+    }
+
+    void commitTake (int track)
+    {
+        const double sr = st.engine.getSampleRate();
+        auto asset = std::make_shared<AudioAsset>();
+        asset->name = "Vocal take " + String (++takeCount);
+        asset->sampleRate = sr;
+        asset->buffer.setSize (2, (int) take.size());
+        asset->buffer.copyFrom (0, 0, take.data(), (int) take.size());
+        asset->buffer.copyFrom (1, 0, take.data(), (int) take.size());
+        // save the raw take in the chosen bit depth (also shows up in the Browser under Recorded)
+        asset->file = AppState::recordedDir().getChildFile (File::createLegalFileName (st.project.name) + " - take " + String (takeCount) + " " + Time::getCurrentTime().formatted ("%H-%M-%S") + ".wav");
+        Packs::writeWav (asset->file, asset->buffer, sr, st.recordBits);
+        const double stepsPerSec = st.project.bpm / 60.0 * kStepsPerBeat;
+        Clip c; c.kind = Clip::AudioClip; c.track = track;
+        c.start = st.engine.recordStartSteps;
+        c.offsetSec = st.engine.getRoundTripLatency() / sr;      // line the take up with the beat
+        c.length = jmax (1.0, (take.size() / sr - c.offsetSec) * stepsPerSec);
+        st.checkpoint();
+        st.edit ([&] (Project& p) { p.assets.push_back (asset); c.asset = (int) p.assets.size() - 1; p.clips.push_back (c); });
+        if (st.notify) st.notify ("Take saved on track " + String (track + 1) + " (" + String (st.recordBits) + "-bit). Press PLAY to hear it, or REC for another take.");
+    }
+
+    void commitMidi()
+    {
+        const int ch = st.engine.liveChannel.load();
+        if (! isPositiveAndBelow (ch, (int) st.project.channels.size())) return;
+        const int len = st.currentPattern().lengthSteps;
+        std::map<int, Engine::MidiRec> open;
+        std::vector<Note> fresh;
+        for (auto& m : midiTake)
+        {
+            if (m.on) open[m.pitch] = m;
+            else if (open.count (m.pitch))
+            {
+                const auto& o = open[m.pitch];
+                Note n; n.pitch = m.pitch; n.velocity = o.vel; n.start = std::round (std::fmod (o.pos, (double) len) * 4.0) / 4.0;
+                n.length = jmax (0.25, std::round ((m.pos - o.pos) * 4.0) / 4.0);
+                fresh.push_back (n); open.erase (m.pitch);
+            }
+        }
+        if (fresh.empty()) return;
+        st.checkpoint();
+        st.edit ([&] (Project&) { auto& v = st.currentPattern().forChannel (ch); v.insert (v.end(), fresh.begin(), fresh.end()); });
+        if (st.notify) st.notify (String ((int) fresh.size()) + " MIDI notes recorded into " + st.currentPattern().name + ". Open the Piano Roll to edit them (Cmd+Q quantizes).");
+    }
+
+    // ------------------------------------------------------------ audio import
+    void importAudio (const File& f, int track, double startStep)
+    {
+        AudioFormatManager fm; fm.registerBasicFormats();
+        std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+        if (r == nullptr) return;
+        auto asset = std::make_shared<AudioAsset>();
+        asset->name = f.getFileNameWithoutExtension(); asset->file = f; asset->sampleRate = r->sampleRate;
+        const int len = (int) jmin<int64> (r->lengthInSamples, (int64) (r->sampleRate * 60 * 15));
+        asset->buffer.setSize (2, len);
+        r->read (&asset->buffer, 0, len, 0, true, true);
+        Clip c; c.kind = Clip::AudioClip; c.track = track; c.start = startStep;
+        c.length = len / r->sampleRate * st.project.bpm / 60.0 * kStepsPerBeat;
+        st.checkpoint();
+        st.edit ([&] (Project& p) { p.assets.push_back (asset); c.asset = (int) p.assets.size() - 1; p.clips.push_back (c); });
+        playlist.brush.kind = Clip::AudioClip; playlist.brush.index = (int) st.project.assets.size() - 1;
+    }
+    void importDialog()
+    {
+        chooser = std::make_unique<FileChooser> ("Import audio", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
+        {
+            if (! fc.getResult().existsAsFile()) return;
+            int t = 0; for (auto& c : st.project.clips) t = jmax (t, c.track + 1);
+            importAudio (fc.getResult(), jmin (t, kNumPlaylistTracks - 1), 0);
+        });
+    }
+
+    // ------------------------------------------------------------ patterns
+    void newPattern()
+    {
+        st.edit ([] (Project& p) { Pattern np; np.name = "Pattern " + String ((int) p.patterns.size() + 1); np.lengthSteps = p.patterns.empty() ? 16 : p.patterns.back().lengthSteps; np.colour = col::channelColour ((int) p.patterns.size()); p.patterns.push_back (np); });
+        st.engine.currentPattern = (int) st.project.patterns.size() - 1;
+        playlist.brush.kind = Clip::PatternClip;
+        st.sendChangeMessage();
+    }
+    void renamePattern()
+    {
+        auto* aw = new AlertWindow ("Rename pattern", {}, MessageBoxIconType::NoIcon);
+        aw->addTextEditor ("n", st.currentPattern().name);
+        aw->addButton ("OK", 1, KeyPress (KeyPress::returnKey)); aw->addButton ("Cancel", 0);
+        aw->enterModalState (true, ModalCallbackFunction::create ([this, aw] (int r) { if (r == 1) { const auto n = aw->getTextEditorContents ("n").trim(); if (n.isNotEmpty()) st.edit ([&] (Project&) { st.currentPattern().name = n; }); } }), true);
+    }
+    void deletePattern()
+    {
+        if (st.project.patterns.size() <= 1) return;
+        const int idx = st.engine.currentPattern.load();
+        st.checkpoint();
+        st.edit ([idx] (Project& p)
+        {
+            p.patterns.erase (p.patterns.begin() + idx);
+            p.clips.erase (std::remove_if (p.clips.begin(), p.clips.end(), [idx] (const Clip& c) { return c.kind == Clip::PatternClip && c.pattern == idx; }), p.clips.end());
+            for (auto& c : p.clips) if (c.kind == Clip::PatternClip && c.pattern > idx) --c.pattern;
+        });
+        st.engine.currentPattern = jmax (0, idx - 1);
+        st.sendChangeMessage();
+    }
+
+    void organizeMixer()
+    {
+        st.checkpoint();
+        st.edit ([] (Project& p)
+        {
+            int next = 1;
+            std::set<int> audioInserts;
+            for (auto& c : p.clips) if (c.kind == Clip::AudioClip) audioInserts.insert (p.tracks[(size_t) jlimit (0, kNumPlaylistTracks - 1, c.track)].insert);
+            for (auto& ch : p.channels)
+            {
+                while (audioInserts.count (next) && next < kNumMixerTracks - 1) ++next;
+                ch.mixerTrack = jmin (next, kNumMixerTracks - 1);
+                auto& mt = *p.mixer[(size_t) ch.mixerTrack];
+                mt.name = ch.name; mt.colour = ch.colour;
+                ++next;
+            }
+            for (int t : audioInserts) if (t > 0)
+                for (auto& tr : p.tracks) if (tr.insert == t) { p.mixer[(size_t) t]->name = tr.name; break; }
+        });
+        if (st.notify) st.notify ("Mixer organized.");
+    }
+
+    static void repaintAll (Component* c) { c->repaint(); for (auto* ch : c->getChildren()) repaintAll (ch); }
+
+    // ------------------------------------------------------------ layouts
+    std::vector<FloatingPanel*> allPanels() { return { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel }; }
+    void saveLayout (const String& name)
+    {
+        auto x = std::make_unique<XmlElement> (name);
+        x->setAttribute ("browser", browser.isVisible());
+        for (auto* p : allPanels())
+        {
+            auto* e = x->createNewChildElement ("P");
+            e->setAttribute ("name", p->title); e->setAttribute ("bounds", p->getBounds().toString()); e->setAttribute ("visible", p->isVisible());
+        }
+        if (auto* old = st.layouts->getChildByName (name)) st.layouts->removeChildElement (old, true);
+        st.layouts->addChildElement (x.release());
+        st.saveSettings();
+    }
+    void loadLayout (const String& name, bool showVisible)
+    {
+        auto* x = st.layouts->getChildByName (name);
+        if (x == nullptr) return;
+        browser.setVisible (x->getBoolAttribute ("browser", true)); resized();
+        for (auto* e : x->getChildIterator())
+            for (auto* p : allPanels())
+                if (p->title == e->getStringAttribute ("name"))
+                {
+                    auto r = Rectangle<int>::fromString (e->getStringAttribute ("bounds"));
+                    if (r.getWidth() > 50 && r.getHeight() > 30) p->place (r.constrainedWithin (workspace.getLocalBounds()), showVisible && e->getBoolAttribute ("visible"));
+                }
+    }
+
+    // ------------------------------------------------------------ project info / packaging
+    void projectInfo()
+    {
+        auto& in = st.project.info;
+        auto* aw = new AlertWindow ("Project info", "File: " + (st.project.file.existsAsFile() ? st.project.file.getFullPathName() + "  (" + File::descriptionOfSizeInBytes (st.project.file.getSize()) + ")" : String ("not saved yet"))
+                                    + "\nAudio in memory: " + String (audioMemoryMB(), 1) + " MB   |   " + String ((int) st.project.channels.size()) + " channels, " + String ((int) st.project.patterns.size()) + " patterns, " + String ((int) st.project.clips.size()) + " clips", MessageBoxIconType::NoIcon);
+        aw->addTextEditor ("title", in.title.isNotEmpty() ? in.title : st.project.name, "Title");
+        aw->addTextEditor ("author", in.author, "Artist");
+        aw->addTextEditor ("genre", in.genre, "Genre");
+        aw->addTextEditor ("description", in.description, "Description");
+        aw->addTextEditor ("notes", in.notes, "Notes (lyrics, ideas, to-do)");
+        aw->addButton ("Save", 1, KeyPress (KeyPress::returnKey)); aw->addButton ("Cancel", 0);
+        aw->enterModalState (true, ModalCallbackFunction::create ([this, aw] (int r)
+        {
+            if (r != 1) return;
+            st.edit ([&] (Project& p)
+            {
+                p.info.title = aw->getTextEditorContents ("title"); p.info.author = aw->getTextEditorContents ("author"); p.info.genre = aw->getTextEditorContents ("genre");
+                p.info.description = aw->getTextEditorContents ("description"); p.info.notes = aw->getTextEditorContents ("notes");
+            });
+        }), true);
+    }
+    double audioMemoryMB() const
+    {
+        double b = 0; for (auto& a : st.project.assets) b += a->buffer.getNumSamples() * (double) a->buffer.getNumChannels() * 4;
+        return b / (1024.0 * 1024.0);
+    }
+    void collectSamples()
+    {
+        if (! st.project.file.existsAsFile()) { AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Save first", "Save your project once, then collect its samples."); return; }
+        auto dir = st.project.file.getSiblingFile (st.project.name + " Samples");
+        dir.createDirectory();
+        int copied = 0;
+        st.edit ([&] (Project& p)
+        {
+            for (auto& c : p.channels)
+            {
+                File f (c.samplePath);
+                if (c.type != InstType::Sampler || ! f.existsAsFile() || f.isAChildOf (dir)) continue;
+                auto dest = dir.getChildFile (f.getFileName());
+                if (! dest.existsAsFile()) f.copyFileTo (dest);
+                c.samplePath = dest.getFullPathName(); ++copied;
+            }
+        });
+        ProjectIO::save (st, st.project.file);
+        if (st.notify) st.notify ("Copied " + String (copied) + " samples into \"" + dir.getFileName() + "\" - the project now works on any computer.");
+    }
+    void zipProject()
+    {
+        if (! st.project.file.existsAsFile()) { AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Save first", "Save your project once, then export it as a zip."); return; }
+        collectSamples();
+        ZipFile::Builder zip;
+        const auto base = st.project.file.getParentDirectory();
+        zip.addFile (st.project.file, 9, st.project.file.getFileName());
+        for (auto d : { st.project.file.getSiblingFile (st.project.name + " Audio"), st.project.file.getSiblingFile (st.project.name + " Samples") })
+            if (d.isDirectory())
+                for (const auto& e : RangedDirectoryIterator (d, true, "*", File::findFiles)) zip.addFile (e.getFile(), 5, e.getFile().getRelativePathFrom (base));
+        auto out = base.getChildFile (st.project.name + " (package).zip");
+        out.deleteFile();
+        FileOutputStream os (out);
+        if (os.openedOk() && zip.writeToStream (os, nullptr)) { os.flush(); out.revealToUser(); if (st.notify) st.notify ("Packaged " + out.getFileName() + " - send it to anyone with Zone Studios."); }
+    }
+    void exportSongMidi()
+    {
+        chooser = std::make_unique<FileChooser> ("Export song as MIDI", AppState::renderedDir().getChildFile (st.project.name + ".mid"), "*.mid");
+        chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& fc)
+        {
+            if (fc.getResult() == File()) return;
+            MidiFile mf; mf.setTicksPerQuarterNote (96);
+            for (int c = 0; c < (int) st.project.channels.size(); ++c)
+            {
+                MidiMessageSequence seq;
+                auto nameEv = MidiMessage::textMetaEvent (3, st.project.channels[(size_t) c].name); nameEv.setTimeStamp (0); seq.addEvent (nameEv);
+                if (c == 0) { auto t = MidiMessage::tempoMetaEvent ((int) (60000000.0 / st.project.bpm)); t.setTimeStamp (0); seq.addEvent (t); }
+                for (auto& clip : st.project.clips)
+                {
+                    if (clip.kind != Clip::PatternClip || clip.muted || ! isPositiveAndBelow (clip.pattern, (int) st.project.patterns.size())) continue;
+                    const auto& pat = st.project.patterns[(size_t) clip.pattern];
+                    const auto* v = pat.channelNotes (c); if (v == nullptr) continue;
+                    const double plen = jmax (1, pat.lengthSteps);
+                    for (double rep = 0; rep < clip.length; rep += plen)
+                        for (auto& n : *v)
+                        {
+                            const double s = rep + n.start - clip.offsetSec;
+                            if (s < 0 || s >= clip.length) continue;
+                            const double at = (clip.start + s) / kStepsPerBeat * 96, len = jmin (n.length, clip.length - s) / kStepsPerBeat * 96;
+                            seq.addEvent (MidiMessage::noteOn (1 + (c % 16), n.pitch, n.velocity).withTimeStamp (at));
+                            seq.addEvent (MidiMessage::noteOff (1 + (c % 16), n.pitch).withTimeStamp (at + len));
+                        }
+                }
+                seq.updateMatchedPairs();
+                if (seq.getNumEvents() > 1) mf.addTrack (seq);
+            }
+            auto f = fc.getResult().withFileExtension ("mid"); f.deleteFile();
+            FileOutputStream os (f);
+            if (os.openedOk() && mf.writeTo (os) && st.notify) st.notify ("Exported " + f.getFileName() + " (one MIDI track per channel).");
+        });
+    }
+
+    void remixSong()
+    {
+        chooser = std::make_unique<FileChooser> ("Choose a song to remix", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
+        {
+            if (! fc.getResult().existsAsFile()) return;
+            int t = 0; for (auto& c : st.project.clips) t = jmax (t, c.track + 1);
+            importAudio (fc.getResult(), jmin (t, kNumPlaylistTracks - 1), 0);
+            const int idx = (int) st.project.assets.size() - 1;
+            auto& a = *st.project.assets[(size_t) idx];
+            const double bpm = ops::detectBPM (a.buffer, a.sampleRate);
+            if (bpm > 0) st.edit ([bpm] (Project& p) { p.bpm = std::round (bpm * 10) / 10; });
+            // clip lengths follow the new tempo
+            st.edit ([idx] (Project& p) { for (auto& c : p.clips) if (c.asset == idx && c.kind == Clip::AudioClip) { auto& as = *p.assets[(size_t) idx]; c.length = as.buffer.getNumSamples() / as.sampleRate * p.bpm / 60.0 * kStepsPerBeat; } });
+            editor.open (idx); editPanel.showAt (defaultRect (6));
+            editor.tool (9);
+            st.engine.songMode = true;
+            if (st.notify) st.notify ((bpm > 0 ? "Detected " + String (bpm, 1) + " BPM and set the project tempo. " : String()) + "Split into rough stems on new tracks - mute, chop and rearrange them to remix.");
+        });
+    }
+
+    void saveLogger()
+    {
+        auto f = AudioLogger::save (st);
+        if (f == File()) { if (st.notify) st.notify ("Audio Logger: nothing was playing in the last 60 seconds."); return; }
+        int t = 0; for (auto& c : st.project.clips) t = jmax (t, c.track + 1);
+        importAudio (f, jmin (t, kNumPlaylistTracks - 1), 0);
+        if (st.notify) st.notify ("Saved the last 60 seconds you played to Recorded/" + f.getFileName() + " and put it on track " + String (jmin (t, kNumPlaylistTracks - 1) + 1) + ".");
+    }
+
+    // ------------------------------------------------------------ files
+    void closePluginWindows() { mixer.closeAllEditors(); }
+    void newFromTemplate (const String& name)
+    {
+        if (! confirmSessionReplace ([this, name] { newFromTemplate (name); })) return;
+        if (name.startsWith ("file:"))
+        {
+            const File f (name.fromFirstOccurrenceOf ("file:", false, false));
+            const ScopedValueSetter<bool> svs (replaceConfirmed, true);
+            openFile (f);
+            if (st.project.file == f)
+            {
+                st.project.file = File(); st.project.name = "Untitled"; st.project.info.title = {};
+                st.recentFiles.removeString (f.getFullPathName()); st.saveSettings();
+                if (st.notify) st.notify ("New project from your template \"" + f.getFileNameWithoutExtension() + "\".");
+                refreshTop();
+            }
+            return;
+        }
+        st.engine.stop();
+        closePluginWindows();
+        ProjectIO::applyTemplate (st, name);
+        st.engine.position = 0; st.engine.songMode = false; st.engine.armedTrack = -1;
+        start.setVisible (false);
+        rackPanel.showAt (defaultRect (0));
+        refreshTop();
+    }
+    void saveProject (bool saveAs, std::function<void (bool)> then = nullptr)
+    {
+        if (st.project.file != File() && ! saveAs)
+        {
+            const bool ok = ProjectIO::save (st, st.project.file);
+            if (st.notify) st.notify (ok ? "Saved " + st.project.file.getFileName() + " (backup kept in Backup/)" : "Couldn't save!");
+            repaint(); if (then) then (ok);
+            return;
+        }
+        chooser = std::make_unique<FileChooser> ("Save your project", AppState::projectsDir().getChildFile (st.project.name + ".zsp"), "*.zsp");
+        chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this, then] (const FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (f == File()) { if (then) then (false); return; }
+            const bool ok = ProjectIO::save (st, f.withFileExtension ("zsp"));
+            if (st.notify) st.notify (ok ? "Saved " + f.getFileName() : "Couldn't save!");
+            repaint(); if (then) then (ok);
+        });
+    }
+    void openProject()
+    {
+        chooser = std::make_unique<FileChooser> ("Open a project", AppState::projectsDir(), "*.zsp");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) { if (fc.getResult().existsAsFile()) openFile (fc.getResult()); });
+    }
+    // in a live session, opening another project replaces it for everyone - ask first
+    bool confirmSessionReplace (std::function<void()> go)
+    {
+        if (! collab.inSession() || replaceConfirmed) return true;
+        AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, "You're in a live session",
+                                      "Opening another project replaces the session's project for everyone in it. Leave the session first if you only want to open it for yourself.",
+                                      "Replace for everyone", "Cancel", nullptr,
+                                      ModalCallbackFunction::create ([this, go] (int r) { if (r == 1) { replaceConfirmed = true; go(); replaceConfirmed = false; } }));
+        return false;
+    }
+    bool replaceConfirmed = false;
+    Array<File> userTemplates;
+
+    void saveAsTemplate()
+    {
+        Presets::askName ("Save as template", "Saves this project (sounds, mixer, effects, patterns) as a starting point for new songs.", st.project.name == "Untitled" ? String ("My template") : st.project.name,
+                          [this] (const String& n)
+        {
+            auto f = Presets::uniqueFile (Presets::templatesDir(), n, ".zsp");
+            Presets::saveWithOverwriteCheck (f, [this, f]
+            {
+                const bool ok = ProjectIO::saveTemplate (st, f);
+                ++st.presetsVersion; st.sendChangeMessage();
+                if (st.notify) st.notify (ok ? "Saved template \"" + f.getFileNameWithoutExtension() + "\" - it's on the start screen, in FILE > New from template and in the Browser." : "Couldn't save the template.");
+            });
+        });
+    }
+
+    // double-clicked in the Browser (or dropped): presets and FL Studio files
+    void openPresetFile (const File& f)
+    {
+        if (f.hasFileExtension ("zch"))
+        {
+            Channel c = AppState::makeDrum (DrumKind::Kick);
+            if (Presets::loadChannel (f, c)) { st.addChannel (c); loadInstruments(); rackPanel.showAt (defaultRect (0)); if (st.notify) st.notify ("Added \"" + f.getFileNameWithoutExtension() + "\" as a new channel."); }
+            else if (st.notify) st.notify ("That isn't a Zone Studios channel preset.");
+        }
+        else if (f.hasFileExtension ("zmx"))
+        {
+            Presets::Chain ch;
+            const int t = st.selectedMixer;
+            if (Presets::readMixerChain (f, ch)) { st.checkpoint(); Presets::applyMixerChain (st, t, ch, false); mixerPanel.showAt (defaultRect (2));
+                                                    if (st.notify) st.notify ("Loaded effect chain \"" + f.getFileNameWithoutExtension() + "\" on " + st.project.mixer[(size_t) t]->name + "."); }
+        }
+        else if (f.hasFileExtension ("fst")) importFLPreset (f, st.selectedMixer);
+        else if (f.hasFileExtension ("zpp"))
+        {
+            const int t = st.selectedMixer;
+            auto& mt = *st.project.mixer[(size_t) t];
+            int found = -1;
+            for (int s = 0; s < kSlotsPerTrack && found < 0; ++s) if (mt.slots[(size_t) s] != nullptr && Presets::pluginDir (mt.slots[(size_t) s]->getName()) == f.getParentDirectory()) found = s;
+            if (found < 0) for (int s = 0; s < kSlotsPerTrack && found < 0; ++s) if (mt.slots[(size_t) s] != nullptr) found = s;
+            if (found >= 0) mixer.loadPluginPreset (t, found, f);
+            else if (st.notify) st.notify ("Select a mixer track that has the effect on it first, then double-click the preset.");
+        }
+        else if (f.hasFileExtension ("flp")) importFLProject (f);
+    }
+    void importFLProject (const File& f)
+    {
+        if (! confirmSessionReplace ([this, f] { importFLProject (f); })) return;
+        closePluginWindows();
+        fl::Report rep; String err;
+        if (! fl::importProject (st, f, rep, err))
+        {
+            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Couldn't import", err);
+            return;
+        }
+        start.setVisible (false);
+        st.engine.position = 0; st.engine.songMode = ! st.project.clips.empty();
+        refreshTop();
+        playlist.toFront (false);
+        st.loadChannelPlugins ([this, rep] (const StringArray&)
+        {
+            showImportReport ("Imported from FL Studio", rep);
+        });
+    }
+    void showImportReport (const String& title, const fl::Report& rep)
+    {
+        const auto text = platformText (rep.summary());
+        if (text.isEmpty()) return;
+        auto* aw = new AlertWindow (title, {}, MessageBoxIconType::InfoIcon);
+        auto* ed = new TextEditor();
+        ed->setMultiLine (true); ed->setReadOnly (true); ed->setScrollbarsShown (true);
+        ed->setText (text, false); ed->setSize (620, jlimit (120, 420, 22 * (text.length() / 70 + StringArray::fromLines (text).size() + 1)));
+        aw->addCustomComponent (ed);
+        aw->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+        aw->enterModalState (true, ModalCallbackFunction::create ([ed] (int) { delete ed; }), true);
+    }
+    void importFLPreset (const File& f, int track)
+    {
+        fl::Report rep; String err; bool added = false;
+        const int kind = fl::presetKind (f);
+        const bool ok = kind == 0x40 ? fl::loadInsertPreset (st, track, f, rep, err) : fl::loadPresetAsNew (st, track, f, rep, err, added);
+        if (! ok) { if (st.notify) st.notify (err); return; }
+        if (added) { loadInstruments(); rackPanel.showAt (defaultRect (0)); }
+        else mixerPanel.showAt (defaultRect (2));
+        if (st.notify) st.notify ("Loaded FL Studio preset \"" + f.getFileNameWithoutExtension() + "\"" + (added ? " as a new channel." : (kind == 0x40 ? " on " + st.project.mixer[(size_t) track]->name + "." : ".")));
+        if (! rep.missing.isEmpty() || ! rep.replaced.isEmpty() || ! rep.notes.isEmpty()) showImportReport ("FL Studio preset", rep);
+    }
+
+    void openFile (const File& f)
+    {
+        if (! confirmSessionReplace ([this, f] { openFile (f); })) return;
+        st.engine.stop();
+        closePluginWindows();
+        const bool ok = ProjectIO::load (st, f, [this] (int t, int s, const PluginDescription& d, const MemoryBlock& state, bool bypass)
+        {
+            st.createPlugin (d, [this, t, s, state, bypass] (std::unique_ptr<AudioPluginInstance> inst, const String&)
+            {
+                if (inst == nullptr) { if (st.notify) st.notify ("A plugin in this project is missing on this Mac."); return; }
+                inst->setStateInformation (state.getData(), (int) state.getSize());
+                st.putPlugin (t, s, std::move (inst));
+                const ScopedLock sl (st.project.lock);
+                st.project.mixer[(size_t) t]->bypass[(size_t) s] = bypass;
+                st.dirty = false;
+            });
+        });
+        if (! ok) { AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Couldn't open", "That file isn't a Zone Studios project."); return; }
+        start.setVisible (false);
+        st.engine.position = 0; st.engine.songMode = true;
+        refreshTop();
+        loadInstruments();
+    }
+    void loadInstruments()
+    {
+        st.loadChannelPlugins ([this] (const StringArray& missing)
+        {
+            if (! missing.isEmpty() && st.notify) st.notify ("Instruments not installed on this Mac: " + missing.joinIntoString (", ") + ". Their channels stay in the project (silent) so nothing is lost.");
+        });
+    }
+
+    void exportDialog()
+    {
+        auto* aw = new AlertWindow ("Export", "Render your song to WAV.", MessageBoxIconType::NoIcon);
+        aw->addComboBox ("what", { "Master only (one stereo file)", "Master + split stems (every mixer track)", "Split stems only", "Master + the selected mixer track (current)" }, "Render");
+        aw->addComboBox ("bits", { "24-bit", "16-bit", "32-bit float" }, "Bit depth");
+        aw->addComboBox ("fmt", { "WAV", "FLAC (lossless, smaller)", "OGG (small, for sharing)" }, "File type");
+        aw->addComboBox ("range", { "Whole song", "Loop region only" }, "Length");
+        aw->addButton ("Choose where...", 1, KeyPress (KeyPress::returnKey)); aw->addButton ("Cancel", 0);
+        aw->enterModalState (true, ModalCallbackFunction::create ([this, aw] (int r)
+        {
+            if (r != 1) return;
+            const int what = aw->getComboBoxComponent ("what")->getSelectedItemIndex();
+            const int bi = aw->getComboBoxComponent ("bits")->getSelectedItemIndex();
+            Engine::ExportOptions opt;
+            opt.master = what != 2; opt.stems = what == 1 || what == 2 || what == 3;
+            if (what == 3) opt.onlyTrack = st.selectedMixer;
+            const int bits = bi == 1 ? 16 : (bi == 2 ? 32 : 24);
+            const int fi = aw->getComboBoxComponent ("fmt")->getSelectedItemIndex();
+            opt.ext = fi == 1 ? "flac" : (fi == 2 ? "ogg" : "wav");
+            if (aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 1 && st.engine.loopEnd > st.engine.loopStart) { opt.from = st.engine.loopStart; opt.to = st.engine.loopEnd; }
+            chooser = std::make_unique<FileChooser> ("Export your song", AppState::renderedDir().getChildFile (st.project.name + "." + opt.ext), "*." + opt.ext);
+            chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this, opt, bits] (const FileChooser& fc)
+            {
+                auto f = fc.getResult();
+                if (f == File()) return;
+                f = f.withFileExtension (opt.ext);
+                st.engine.stop();
+                auto stems = f.getSiblingFile (f.getFileNameWithoutExtension() + " Stems");
+                exportJob = std::make_unique<ExportJob> (st.engine, f, stems, opt, bits);
+                exportJob->launchThread();
+                Timer::callAfterDelay (300, [this, f, opt, stems] { waitForExport (opt.master ? f : stems); });
+            });
+        }), true);
+    }
+    void waitForExport (File f)
+    {
+        if (exportJob == nullptr) return;
+        if (exportJob->isThreadRunning()) { Timer::callAfterDelay (300, [this, f] { waitForExport (f); }); return; }
+        const bool ok = exportJob->ok;
+        exportJob.reset();
+        if (ok) { if (st.notify) st.notify ("Exported " + f.getFileName()); f.revealToUser(); }
+        else AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Export failed", "Couldn't write " + f.getFullPathName());
+    }
+
+    void showAudioSettings()
+    {
+        auto* sel = new AudioDeviceSelectorComponent (st.deviceManager, 0, 2, 2, 2, true, false, true, false);
+        sel->setSize (560, 460);
+        DialogWindow::LaunchOptions o;
+        o.content.setOwned (sel);
+        o.dialogTitle = "Audio: choose your mic (input) and headphones (output)";
+        o.dialogBackgroundColour = col::panel;
+        o.escapeKeyTriggersCloseButton = true; o.useNativeTitleBar = true; o.resizable = false;
+        o.launchAsync();
+    }
+    static File runningFlag() { return AppState::appDataDir().getChildFile ("running.flag"); }
+    static File autosaveFile() { auto d = AppState::appDataDir().getChildFile ("Autosave"); d.createDirectory(); return d.getChildFile ("autosave.zsp"); }
+    static File deviceStateFile() { return AppState::appDataDir().getChildFile ("audio-device.xml"); }
+    std::unique_ptr<XmlElement> loadDeviceState() { return XmlDocument::parse (deviceStateFile()); }
+    void saveDeviceState() { if (auto x = st.deviceManager.createStateXml()) x->writeTo (deviceStateFile()); }
+
+    void showShortcuts()
+    {
+        AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Keyboard shortcuts",
+            "Space  play / stop          R  record          L  pattern / song\n"
+            "F4 new pattern   F5 playlist   F6 channel rack   F7 piano roll   F8 browser   F9 mixer\n"
+            "Cmd+Z undo   Shift+Cmd+Z redo   Cmd+S save   Cmd+O open   Cmd+E export\n"
+            "Cmd+L save the last 60 s (Audio Logger)   Cmd+K Zone Assistant\n\n"
+            "Playlist / Piano Roll:  P draw   E select   C slice   T mute   D delete\n"
+            "Cmd+A select all   Cmd+C copy   Cmd+V paste   Cmd+D duplicate   Delete removes\n"
+            "Right-click deletes   Shift-drag duplicates   Cmd+wheel zoom   Alt+wheel track height\n"
+            "Piano Roll:  Up/Down transpose (Shift = octave)   Cmd+Q quantize   Alt-click = slide note");
+    }
+
+    // ------------------------------------------------------------ tutorials
+    void showTutorialMenu()
+    {
+        PopupMenu m;
+        m.addSectionHeader ("Learn Zone Studios");
+        auto lessons = makeLessons();
+        for (int i = 0; i < (int) lessons.size(); ++i) m.addItem (i + 1, String (i + 1) + ". " + lessons[(size_t) i].name + "  -  " + lessons[(size_t) i].blurb);
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (&tutorialsB), [this] (int r) { if (r > 0) startLesson (r - 1); });
+    }
+    void startLesson (int i)
+    {
+        auto lessons = makeLessons();
+        if (! isPositiveAndBelow (i, (int) lessons.size())) return;
+        start.setVisible (false);
+        tutorial.start (lessons[(size_t) i]);
+        tutorial.toFront (false);
+    }
+    int countNotes (int channel) { if (auto* v = st.currentPattern().channelNotes (channel)) return (int) v->size(); return 0; }
+    int findDrum (DrumKind k) { for (int i = 0; i < (int) st.project.channels.size(); ++i) { auto& c = st.project.channels[(size_t) i]; if (c.type == InstType::Drum && c.drum == k) return i; } return -1; }
+
+    std::vector<Lesson> makeLessons()
+    {
+        std::vector<Lesson> L;
+        auto show = [this] (int w) { return [this, w] { FloatingPanel* ps[] = { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel }; ps[w]->showAt (defaultRect (w)); }; };
+        auto bpm0 = std::make_shared<double> (0.0);
+        auto clips0 = std::make_shared<int> (-1);
+
+        { Lesson l; l.name = "Your first beat"; l.blurb = "drums in 5 minutes";
+          l.steps.push_back ({ "Open the Channel Rack", "Click this button (or press F6). The Channel Rack is where beats are made: each row is a sound, each box is a 16th note.", "winRack", [this] { return rackPanel.isVisible(); }, nullptr });
+          l.steps.push_back ({ "Add a kick drum", "Press + ADD SOUND, then Drums > Kick. The kick is the deep thump that drives the beat.", "addSound", [this] { return findDrum (DrumKind::Kick) >= 0; }, show (0) });
+          l.steps.push_back ({ "Place 4 kicks", "Click boxes 1, 5, 9 and 13 on the Kick row (the first box of each group of 4).", "channelRack", [this] { const int k = findDrum (DrumKind::Kick); return k >= 0 && countNotes (k) >= 4; }, show (0) });
+          l.steps.push_back ({ "Add a clap", "+ ADD SOUND > Drums > Clap, then light boxes 5 and 13 on its row. Claps on 2 and 4 make it groove.", "addSound", [this] { const int k = findDrum (DrumKind::Clap); return k >= 0 && countNotes (k) >= 2; }, show (0) });
+          l.steps.push_back ({ "Press play", "Press PLAY (or Space). The pattern loops while you keep building.", "playButton", [this] { return st.engine.playing.load(); }, nullptr });
+          l.steps.push_back ({ "Add hi-hats", "Add a Hi-Hat and click-drag across its row - dragging paints boxes on or off.", "addSound", [this] { const int k = findDrum (DrumKind::HiHat); return k >= 0 && countNotes (k) >= 4; }, show (0) });
+          l.steps.push_back ({ "Change the tempo", "Drag the BPM display up or down. Trap is usually ~140, R&B ~90.", "bpm", [this, bpm0] { if (*bpm0 == 0) *bpm0 = st.project.bpm; return std::abs (st.project.bpm - *bpm0) > 0.5; }, nullptr });
+          l.steps.push_back ({ "Bonus: swing + velocity", "Turn SWING for bounce, and click the graph icon to set how hard each step hits. Right-click a sound's name for more.", "channelRack", nullptr, show (0) });
+          L.push_back (l); }
+
+        { Lesson l; l.name = "Write a melody"; l.blurb = "piano roll, chords, staying in key";
+          l.steps.push_back ({ "Add a synth", "In the Channel Rack press + ADD SOUND > Synths and pick one.", "addSound", [this] { for (auto& c : st.project.channels) if (c.type == InstType::Synth) return true; return false; }, show (0) });
+          l.steps.push_back ({ "Open the Piano Roll", "Click this (or F7). Up/down is pitch, left/right is time.", "winPiano", [this] { return pianoPanel.isVisible(); }, nullptr });
+          l.steps.push_back ({ "Pick your key", "Choose a key and scale - e.g. B and Major. Notes in your key light up red.", "prScale", [this] { return st.project.scale != 0; }, show (1) });
+          l.steps.push_back ({ "Draw 4 notes", "Pick your synth here, then click in the grid. SNAP TO KEY keeps every note in key. Drag a note's right edge to make it longer.", "prChannel",
+                               [this] { const int s = st.selectedChannel; return isPositiveAndBelow (s, (int) st.project.channels.size()) && st.project.channels[(size_t) s].type == InstType::Synth && countNotes (s) >= 4; }, show (1) });
+          l.steps.push_back ({ "Chords in one click", "Try the Chord menu (e.g. In-key triad) - every click now places a whole chord. The CHORD readout names what you wrote.", "pianoRoll", nullptr, show (1) });
+          l.steps.push_back ({ "Write a progression", "Press PROGRESSION..., pick one and tick Bassline mode to have the 808 follow your chords.", "pianoRoll", nullptr, show (1) });
+          L.push_back (l); }
+
+        { Lesson l; l.name = "Record your vocals with ZoneTune"; l.blurb = "mic + autotune";
+          l.steps.push_back ({ "Choose your microphone", "Click here and pick your mic/interface as input and your headphones as output. Use headphones so the beat doesn't bleed into the mic.", "settingsButton", nullptr, nullptr });
+          l.steps.push_back ({ "Arm the Vocals track", "In the Playlist, click the small round dot at the top-right of the 'Vocals' track header. Your mic now plays through Insert 2.", "arrangeGrid", [this] { return st.engine.armedTrack.load() == 2; }, nullptr });
+          l.steps.push_back ({ "Add ZoneTune", "In the Mixer, Insert 2 is selected. Click Slot 1 and choose ZoneTune (or 'Find ZoneTune on this Mac' first). Use its Low Latency or Live mode while recording.", "slot2_0",
+                               [this] { for (auto& s : st.project.mixer[2]->slots) if (s != nullptr) return true; return false; }, [this] { st.selectedMixer = 2; st.sendChangeMessage(); mixerPanel.showAt (defaultRect (2)); } });
+          l.steps.push_back ({ "Set ZoneTune's key", "In ZoneTune set the same key as your song (" + keyNames()[st.project.key] + " " + scaleNames()[st.project.scale] + "). Sing a little - you'll hear yourself tuned.", "", nullptr, nullptr });
+          l.steps.push_back ({ "Record", "Press REC (or R). The beat plays and your voice is recorded. Press it again or Space to stop.", "recordButton",
+                               [this, clips0] { if (*clips0 < 0) *clips0 = (int) st.project.clips.size(); return (int) st.project.clips.size() > *clips0; }, nullptr });
+          l.steps.push_back ({ "That's a take!", "Your vocal is the new clip in the Playlist. Click its corner for gain, fades and pitch. Switch ZoneTune to Studio mode for the smoothest result when mixing.", "arrangeGrid", nullptr, nullptr });
+          L.push_back (l); }
+
+        { Lesson l; l.name = "Arrange your song"; l.blurb = "patterns into a full track";
+          l.steps.push_back ({ "The Playlist", "This is your song's timeline. Each block is a pattern (or audio). Click empty space to place the current pattern; right-click deletes.", "arrangeGrid",
+                               [this, clips0] { if (*clips0 < 0) *clips0 = (int) st.project.clips.size(); return (int) st.project.clips.size() >= *clips0 + 2; }, nullptr });
+          l.steps.push_back ({ "Song mode", "Switch PAT to SONG so PLAY plays the whole Playlist.", "songMode", [this] { return st.engine.songMode.load(); }, nullptr });
+          l.steps.push_back ({ "A new section", "Press + next to the pattern name to make a new pattern for a hook or breakdown, build it in the Channel Rack, then place it later in the song.", "newPattern", nullptr, nullptr });
+          l.steps.push_back ({ "Automation", "ADD > Automation clip makes a curve that moves a fader or knob over time - great for filter sweeps and fades.", "arrangeGrid", nullptr, nullptr });
+          L.push_back (l); }
+
+        { Lesson l; l.name = "Mix & export"; l.blurb = "balance it and share it";
+          l.steps.push_back ({ "The Mixer", "Open the Mixer (F9). Every sound has its own insert. Pull down anything too loud - start with drums and 808.", "winMixer", [this] { return mixerPanel.isVisible(); }, nullptr });
+          l.steps.push_back ({ "Watch the master", "Keep the Master meter out of the orange. Add Zone Limiter on the Master for loudness.", "strip0", nullptr, show (2) });
+          l.steps.push_back ({ "Export", "Press this to render a WAV - or split stems to send to an engineer. SAVE (Cmd+S) keeps the project and a backup.", "exportButton", nullptr, nullptr });
+          L.push_back (l); }
+
+        { Lesson l; l.name = "Tools that do the work"; l.blurb = "Loop Starter, Assistant, Audio Logger";
+          l.steps.push_back ({ "Loop Starter", "Open the Loop Starter, pick a genre and ROLL THE DICE. It writes a whole beat from your sound pack. KEEP IT when you like one.", "winLoop", [this] { return loopPanel.isVisible(); }, nullptr });
+          l.steps.push_back ({ "Zone Assistant", "Open the Assistant and type things like \"lower the 808 by 6 dB\" or \"add reverb to vocals\".", "winAssistant", [this] { return assistantPanel.isVisible(); }, nullptr });
+          l.steps.push_back ({ "Audio Logger", "Played something great without recording? This button saves the last 60 seconds you heard and drops it in the Playlist.", "winLogger", nullptr, nullptr });
+          L.push_back (l); }
+        return L;
+    }
+
+    // ------------------------------------------------------------ members (order matters: state first)
+    ZoneLAF laf;
+    AppState st;
+    MenuBarComponent menuBar;
+    IconButton playB { art::Play, "Play / pause (Space)" }, stopB { art::Stop, "Stop and go back to the start" },
+               recB { art::Record, "Record (R): your mic onto the armed track and your MIDI keyboard into the pattern" },
+               metroB { art::Metronome, "Metronome click" }, undoB { art::Undo, "Undo (Cmd+Z)" }, redoB { art::Redo, "Redo (Shift+Cmd+Z)" },
+               saveB { art::Browser, "Save (Cmd+S) - also keeps a backup" }, exportB { art::Wave, "Export your song as WAV or stems (Cmd+E)" },
+               winPlaylist { art::Playlist, "Playlist (F5): arrange your song" }, winRack { art::ChannelRack, "Channel Rack (F6): make beats" },
+               winPiano { art::PianoRoll, "Piano Roll (F7): melodies and chords" }, winMixer { art::Mixer, "Mixer (F9): levels and effects" },
+               winBrowser { art::Browser, "Browser (F8): sounds, plugins, projects" }, winPlugins { art::Plugins, "Plugin manager: scan your AU / VST3 plugins" },
+               winLoop { art::LoopStarter, "Loop Starter: roll a beat in any genre" }, winAssistant { art::Assistant, "Zone Assistant (Cmd+K): type what you want done" },
+               winLogger { art::Logger, "Audio Logger (Cmd+L): save the last 60 seconds you played" }, micB { art::Mic, "Hear your mic while recording (input monitoring)" },
+               tutorialsB { art::Help, "Tutorials: learn step by step" }, settingsB { art::Gear, "Audio settings: pick your mic and headphones" },
+               winLive { art::People, "Live Session: make music together with someone online, in real time" };
+    TextButton newPatB { "+" };
+    ComboBox patternBox;
+    Slider masterVol;
+    MiniKnob masterPitch { true };
+    Browser browser;
+    Workspace workspace;
+    PlaylistView playlist;
+    ChannelRack rack;
+    PianoRollView piano;
+    MixerView mixer;
+    LoopStarter loopStarter;
+    ZoneAssistant assistant;
+    KeyboardPanel keyboard;
+    AudioEditor editor;
+    FloatingPanel rackPanel { "Channel Rack", art::ChannelRack }, pianoPanel { "Piano Roll", art::PianoRoll }, mixerPanel { "Mixer", art::Mixer },
+                  loopPanel { "Loop Starter", art::LoopStarter }, assistantPanel { "Zone Assistant", art::Assistant }, keysPanel { "Keyboard", art::PianoRoll }, editPanel { "Zone Edit - audio editor", art::Wave },
+                  livePanel { "Live Session", art::People };
+    CollabClient collab { st };
+    CollabPanel collabPanel { st, collab };
+    PeopleDots peopleDots { collab };
+    TempoDisplay tempo;
+    TimeDisplay timeDisp;
+    Scope scope;
+    CpuRam cpu;
+    PatSongSwitch patSong;
+    TutorialOverlay tutorial;
+    StartScreen start;
+    std::unique_ptr<FileChooser> chooser;
+    std::unique_ptr<ExportJob> exportJob;
+    std::vector<float> take;
+    std::vector<Engine::MidiRec> midiTake;
+    Component::SafePointer<Component> hovered;
+    String hint, hoverHelp;
+    uint32 hintTime = 0, lastAutosave = 0;
+    bool wasRecording = false, lastDirty = false;
+    int takeCount = 0, tick = 0, hintX = 900;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
+};
+
+} // namespace zs

@@ -1,0 +1,426 @@
+// Zone Studios - shared application state (project, engine, devices, plugins, undo, settings)
+#pragma once
+#include "Model.h"
+#include "Engine.h"
+#include "Theme.h"
+#include "Packs.h"
+#include "Scanner.h"
+
+namespace zs
+{
+
+struct AppState : public ChangeBroadcaster, private MidiInputCallback, private Timer
+{
+    Project project;
+    Engine engine { project };
+    AudioDeviceManager deviceManager;
+    AudioPluginFormatManager pluginFormats;
+    KnownPluginList knownPlugins;
+    int selectedChannel = 0;
+    int selectedMixer = 1;
+    bool dirty = false;
+    std::function<void (const String&)> notify;        // small toast messages in the hint bar
+    std::function<void (AudioProcessor*)> onPluginRemoving;   // close its editor window first
+
+    // settings
+    int recordBits = 24, countInBars = 0, theme = 0;
+    float metroVol = 1.0f, uiScale = 1.0f;
+    String bgImage;
+    StringArray recentFiles, favorites;
+    std::unique_ptr<XmlElement> layouts { new XmlElement ("Layouts") };
+
+    AppState()
+    {
+        pluginFormats.addDefaultFormats();
+        loadPluginList();
+        knownPlugins.setCustomScanner (std::make_unique<SafePluginScanner>());
+        loadSettings();
+        startTimer (1500);           // watch for MIDI controllers
+    }
+    ~AppState() override { saveSettings(); }
+
+    // ------------------------------------------------------------ folders
+    static File appDataDir()
+    {
+        auto d = File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Application Support").getChildFile ("Zone Studios");
+       #if ! JUCE_MAC
+        d = File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Zone Studios");
+       #endif
+        d.createDirectory();
+        return d;
+    }
+    static File homeDir (const String& sub)
+    {
+        auto d = File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Zone Studios").getChildFile (sub);
+        d.createDirectory();
+        return d;
+    }
+    static File projectsDir()  { return homeDir ("Projects"); }
+    static File recordedDir()  { return homeDir ("Recorded"); }
+    static File renderedDir()  { return homeDir ("Rendered"); }
+    static File backupDir()    { return homeDir ("Backup"); }
+    static File keyLabelDir()  { return homeDir ("Key Labels"); }
+
+    // ------------------------------------------------------------ settings
+    void loadSettings()
+    {
+        if (auto x = XmlDocument::parse (appDataDir().getChildFile ("settings.xml")))
+        {
+            recordBits = x->getIntAttribute ("recordBits", 24);
+            countInBars = x->getIntAttribute ("countIn", 0); theme = x->getIntAttribute ("theme", 0);
+            metroVol = (float) x->getDoubleAttribute ("metroVol", 1.0); uiScale = (float) x->getDoubleAttribute ("uiScale", 1.0);
+            bgImage = x->getStringAttribute ("bgImage");
+            collabServer = x->getStringAttribute ("collabServer"); collabName = x->getStringAttribute ("collabName");
+            recentFiles.clear(); favorites.clear();
+            for (auto* r : x->getChildWithTagNameIterator ("Recent")) if (File (r->getStringAttribute ("path")).existsAsFile()) recentFiles.add (r->getStringAttribute ("path"));
+            for (auto* r : x->getChildWithTagNameIterator ("Fav")) favorites.add (r->getStringAttribute ("path"));
+            if (auto* l = x->getChildByName ("Layouts")) layouts = std::make_unique<XmlElement> (*l);
+            col::applyTheme (theme);
+            engine.metroVolume = metroVol;
+        }
+    }
+    void saveSettings()
+    {
+        XmlElement x ("ZoneStudiosSettings");
+        x.setAttribute ("recordBits", recordBits);
+        x.setAttribute ("countIn", countInBars); x.setAttribute ("theme", theme); x.setAttribute ("metroVol", metroVol);
+        x.setAttribute ("uiScale", uiScale); x.setAttribute ("bgImage", bgImage);
+        x.setAttribute ("collabServer", collabServer); x.setAttribute ("collabName", collabName);
+        for (auto& r : recentFiles) x.createNewChildElement ("Recent")->setAttribute ("path", r);
+        for (auto& r : favorites) x.createNewChildElement ("Fav")->setAttribute ("path", r);
+        if (layouts != nullptr) x.addChildElement (new XmlElement (*layouts));
+        x.writeTo (appDataDir().getChildFile ("settings.xml"));
+    }
+    void addRecent (const File& f)
+    {
+        recentFiles.removeString (f.getFullPathName());
+        recentFiles.insert (0, f.getFullPathName());
+        while (recentFiles.size() > 12) recentFiles.remove (recentFiles.size() - 1);
+        saveSettings();
+    }
+
+    void loadPluginList()
+    {
+        if (auto xml = XmlDocument::parse (appDataDir().getChildFile ("plugins.xml"))) knownPlugins.recreateFromXml (*xml);
+    }
+    void savePluginList()
+    {
+        if (auto xml = knownPlugins.createXml()) xml->writeTo (appDataDir().getChildFile ("plugins.xml"));
+    }
+
+    // ------------------------------------------------------------ editing + undo
+    // edits to the project go through this so the audio thread never sees a half-made change.
+    // Rapid edits (dragging) are merged into one undo step.
+    template <typename Fn> void edit (Fn&& fn, bool rebuildInstruments = false)
+    {
+        const auto now = Time::getMillisecondCounter();
+        if (now - lastSnap > 600 || undoStack.empty()) pushUndo();
+        lastSnap = now;
+        {
+            const ScopedLock sl (project.lock);
+            fn (project);
+        }
+        if (rebuildInstruments) engine.rebuildInstruments();
+        dirty = true;
+        ++changeCounter;
+        sendChangeMessage();
+    }
+    // changes that arrive from collaborators: no undo step, no re-broadcast
+    template <typename Fn> void applyRemote (Fn&& fn, bool rebuildInstruments)
+    {
+        {
+            const ScopedLock sl (project.lock);
+            fn (project);
+        }
+        if (rebuildInstruments) engine.rebuildInstruments();
+        dirty = true;
+        ++remoteEpoch;
+        sendChangeMessage();
+    }
+    uint32 changeCounter = 0, remoteEpoch = 0;
+    // live sessions: text for an empty mixer slot that holds a collaborator's plugin you don't have
+    std::function<String (int, int)> slotPlaceholder;
+    std::function<bool (int, int)> removeSlotPlaceholder;
+    std::function<void (uint32)> onHistoryRestored;
+    String collabServer, collabName;
+    int presetsVersion = 0;     // bumped when a preset / template is saved (the Browser lists them)
+    void checkpoint() { lastSnap = 0; }      // next edit starts a fresh undo step
+
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    void undo() { swapHistory (undoStack, redoStack); }
+    void redo() { swapHistory (redoStack, undoStack); }
+    void clearHistory() { undoStack.clear(); redoStack.clear(); }
+
+    // ------------------------------------------------------------ helpers
+    Pattern& currentPattern()
+    {
+        const int p = jlimit (0, (int) project.patterns.size() - 1, engine.currentPattern.load());
+        return project.patterns[(size_t) p];
+    }
+    int firstFreeInsert() const
+    {
+        for (int t = 1; t < kNumMixerTracks; ++t)
+        {
+            bool used = false;
+            for (auto& ch : project.channels) used |= ch.mixerTrack == t;
+            if (! used && project.mixer[(size_t) t]->name.startsWith ("Insert ")) return t;
+        }
+        return 0;
+    }
+
+    void addChannel (Channel c)
+    {
+        edit ([&] (Project& p)
+        {
+            int used = 0; for (auto& ch : p.channels) used = jmax (used, ch.mixerTrack);
+            c.mixerTrack = jlimit (1, kNumMixerTracks - 1, used + 1);
+            if (c.colour == Colour (0xffd0142f)) c.colour = col::channelColour ((int) p.channels.size());
+            p.mixer[(size_t) c.mixerTrack]->name = c.name;
+            p.channels.push_back (c);
+        }, true);
+        selectedChannel = (int) project.channels.size() - 1;
+        engine.liveChannel = selectedChannel;
+        sendChangeMessage();
+    }
+    void selectChannel (int c)
+    {
+        selectedChannel = c;
+        engine.liveChannel = c;
+        sendChangeMessage();
+    }
+
+    static Channel makeDrum (DrumKind k)
+    {
+        Channel c; c.type = InstType::Drum; c.drum = k; c.name = drumName (k);
+        c.rootNote = k == DrumKind::Bass808 ? 36 : (k == DrumKind::Perc ? 55 : 60);
+        return c;
+    }
+    static Channel makeSynth (int preset)
+    {
+        Channel c; c.type = InstType::Synth; c.synthPreset = preset;
+        c.synth = synthPresets()[(size_t) preset].p; c.name = synthPresets()[(size_t) preset].name;
+        c.rootNote = 60;
+        return c;
+    }
+    // ------------------------------------------------------------ AU / VST3 instrument channels
+    // a channel that will hold an instrument plugin; the plugin itself is loaded by loadChannelPlugins()
+    static Channel makePluginChannel (const PluginDescription& d, const MemoryBlock& state = {})
+    {
+        Channel c; c.type = InstType::Plugin; c.name = d.name; c.rootNote = 60;
+        c.missingPlugin = instrumentXml (d, state);
+        return c;
+    }
+    static String instrumentXml (const PluginDescription& d, const MemoryBlock& state)
+    {
+        XmlElement e ("Instrument");
+        auto pd = d.createXml();
+        pd->removeAttribute ("lastFileModTime"); pd->removeAttribute ("lastInfoUpdateTime");
+        e.addChildElement (pd.release());
+        e.setAttribute ("state", state.toBase64Encoding());
+        return e.toString (XmlElement::TextFormat().singleLine().withoutHeader());
+    }
+    static String instrumentXml (AudioPluginInstance& p)
+    {
+        PluginDescription d; p.fillInPluginDescription (d);
+        MemoryBlock mb; p.getStateInformation (mb);
+        return instrumentXml (d, mb);
+    }
+    static bool parseInstrumentXml (const String& xml, PluginDescription& d, MemoryBlock& state)
+    {
+        auto x = parseXML (xml);
+        auto* pd = x != nullptr ? x->getChildByName ("PLUGIN") : nullptr;
+        if (pd == nullptr || ! d.loadFromXml (*pd)) return false;
+        state.reset(); state.fromBase64Encoding (x->getStringAttribute ("state"));
+        return true;
+    }
+    // find a plugin from a saved description on this Mac (exact, then same name + maker, then the same plugin in another format)
+    bool findPlugin (const PluginDescription& want, PluginDescription& found) const
+    {
+        if (want.pluginFormatName == "Zone") { found = want; return true; }
+        auto types = knownPlugins.getTypes();
+        for (auto& d : types) if (d.createIdentifierString() == want.createIdentifierString()) { found = d; return true; }
+        for (auto& d : types) if (want.uniqueId != 0 && d.pluginFormatName == want.pluginFormatName && (d.uniqueId == want.uniqueId || (want.deprecatedUid != 0 && d.deprecatedUid == want.deprecatedUid))) { found = d; return true; }
+        for (auto& d : types) if (d.name == want.name && d.manufacturerName == want.manufacturerName && d.pluginFormatName == want.pluginFormatName) { found = d; return true; }
+        for (auto& d : types) if (d.name.equalsIgnoreCase (want.name) && d.pluginFormatName == want.pluginFormatName && (d.manufacturerName == want.manufacturerName || want.manufacturerName.isEmpty())) { found = d; return true; }
+        for (auto& d : types) if (d.name == want.name && (d.manufacturerName == want.manufacturerName || want.manufacturerName.isEmpty())) { found = d; return true; }
+        for (auto& d : types) if (d.name.equalsIgnoreCase (want.name)) { found = d; return true; }
+        return false;
+    }
+    // loads every instrument channel whose plugin isn't loaded yet; reports the ones not installed
+    void loadChannelPlugins (std::function<void (const StringArray& missing)> done = nullptr)
+    {
+        auto missing = std::make_shared<StringArray>();
+        auto counter = std::make_shared<int> (1);     // 1 = this loop; released at the end
+        auto finishOne = [counter, missing, done] { if (--*counter == 0 && done) done (*missing); };
+        for (auto& c : project.channels)
+        {
+            if (c.type != InstType::Plugin || c.plugin != nullptr || c.missingPlugin.isEmpty()) continue;
+            PluginDescription want, use; MemoryBlock state;
+            if (! parseInstrumentXml (c.missingPlugin, want, state)) continue;
+            if (! findPlugin (want, use)) { missing->addIfNotAlreadyThere (want.name + (want.manufacturerName.isNotEmpty() ? " (" + want.manufacturerName + ")" : String())); continue; }
+            ++*counter;
+            const String key = c.missingPlugin;
+            createPlugin (use, [this, key, state, finishOne] (std::unique_ptr<AudioPluginInstance> inst, const String&)
+            {
+                if (inst != nullptr)
+                {
+                    if (state.getSize() > 0) inst->setStateInformation (state.getData(), (int) state.getSize());
+                    std::shared_ptr<AudioPluginInstance> shared (inst.release());
+                    bool used = false;
+                    {
+                        const ScopedLock sl (project.lock);
+                        for (auto& ch : project.channels)
+                            if (ch.type == InstType::Plugin && ch.plugin == nullptr && ch.missingPlugin == key) { ch.plugin = shared; ch.missingPlugin = {}; used = true; break; }
+                    }
+                    if (used) { engine.rebuildInstruments(); ++changeCounter; sendChangeMessage(); }
+                    else releaseLater (std::move (shared));
+                }
+                finishOne();
+            });
+        }
+        finishOne();
+    }
+    // plugins must be destroyed on the message thread, never inside a callback that might still use them
+    void releaseLater (std::shared_ptr<AudioPluginInstance> p) { MessageManager::callAsync ([p] {}); }
+
+    static Channel makeSampler (const File& f)
+    {
+        Channel c; c.type = InstType::Sampler; c.samplePath = f.getFullPathName();
+        c.name = f.getFileNameWithoutExtension().upToFirstOccurrenceOf (" (", false, false);
+        if (c.name.startsWith ("ZS ")) c.name = c.name.substring (3);
+        c.rootNote = f.getFileName().containsIgnoreCase ("808") ? 36 : 60;
+        c.sampler.oneShot = true;
+        return c;
+    }
+
+    // create any plugin: built-in Zone effects or AU/VST3 (async)
+    void createPlugin (const PluginDescription& d, std::function<void (std::unique_ptr<AudioPluginInstance>, const String&)> done)
+    {
+        if (d.pluginFormatName == "Zone")
+        {
+            auto fx = createZoneFX (d.fileOrIdentifier.fromFirstOccurrenceOf ("zone:", false, false));
+            if (fx != nullptr) engine.preparePlugin (*fx);
+            done (std::unique_ptr<AudioPluginInstance> (fx.release()), {});
+            return;
+        }
+        pluginFormats.createPluginInstanceAsync (d, engine.getSampleRate(), engine.getBlockSize(),
+            [this, done] (std::unique_ptr<AudioPluginInstance> p, const String& err)
+            {
+                if (p != nullptr) engine.preparePlugin (*p);
+                done (std::move (p), err);
+            });
+    }
+    // put a prepared plugin into a mixer slot (old one is destroyed outside the audio lock)
+    void putPlugin (int track, int slot, std::unique_ptr<AudioPluginInstance> p)
+    {
+        if (! isPositiveAndBelow (track, kNumMixerTracks) || ! isPositiveAndBelow (slot, kSlotsPerTrack)) return;
+        {
+            const ScopedLock sl (project.lock);
+            std::swap (project.mixer[(size_t) track]->slots[(size_t) slot], p);
+            project.mixer[(size_t) track]->bypass[(size_t) slot] = false;
+        }
+        engine.recalcLatency();
+        if (p != nullptr && onPluginRemoving) onPluginRemoving (p.get());
+        p.reset();
+        dirty = true;
+        ++changeCounter;
+        sendChangeMessage();
+    }
+    int firstEmptySlot (int track) const
+    {
+        for (int s = 0; s < kSlotsPerTrack; ++s) if (project.mixer[(size_t) track]->slots[(size_t) s] == nullptr) return s;
+        return -1;
+    }
+
+    // name lookup used by the assistant: mixer track or channel by (fuzzy) name
+    int findMixerTrack (const String& q) const
+    {
+        const auto s = q.trim().toLowerCase();
+        if (s.isEmpty()) return -1;
+        if (s == "master") return 0;
+        if (s.startsWith ("insert ")) return s.fromFirstOccurrenceOf ("insert ", false, false).getIntValue();
+        for (int t = 0; t < kNumMixerTracks; ++t) if (project.mixer[(size_t) t]->name.toLowerCase() == s) return t;
+        for (auto& c : project.channels) if (c.name.toLowerCase() == s) return c.mixerTrack;
+        for (int t = 0; t < kNumMixerTracks; ++t) if (project.mixer[(size_t) t]->name.toLowerCase().contains (s) || s.contains (project.mixer[(size_t) t]->name.toLowerCase())) return t;
+        for (auto& c : project.channels) if (c.name.toLowerCase().contains (s) || s.contains (c.name.toLowerCase())) return c.mixerTrack;
+        return -1;
+    }
+
+    // ------------------------------------------------------------ MIDI learn
+    bool midiLearning = false; AutoTarget learnTarget; String learnName;
+    void startMidiLearn (AutoTarget t, const String& name)
+    {
+        learnTarget = t; learnName = name; midiLearning = true; engine.lastCC = -1;
+        if (notify) notify ("MIDI learn: move a knob or fader on your controller to link it to " + name + ".");
+    }
+    // called by the UI timer
+    void pollMidiLearn()
+    {
+        if (! midiLearning || engine.lastCC.load() < 0) return;
+        const int cc = engine.lastCC.load();
+        midiLearning = false;
+        edit ([&] (Project& p)
+        {
+            p.midiLinks.erase (std::remove_if (p.midiLinks.begin(), p.midiLinks.end(), [&] (const Project::MidiLink& l) { return l.target == learnTarget; }), p.midiLinks.end());
+            p.midiLinks.push_back ({ cc, learnTarget, learnName });
+        });
+        if (notify) notify ("Linked controller CC " + String (cc) + " to " + learnName + ".");
+    }
+
+    // ------------------------------------------------------------ MIDI keyboards
+    StringArray openMidiNames;
+private:
+    void timerCallback() override
+    {
+        auto devs = MidiInput::getAvailableDevices();
+        for (auto& d : devs)
+        {
+            if (! deviceManager.isMidiInputDeviceEnabled (d.identifier))
+            {
+                deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
+                deviceManager.addMidiInputDeviceCallback (d.identifier, this);
+                if (! openMidiNames.contains (d.name))
+                {
+                    openMidiNames.add (d.name);
+                    if (notify) notify ("MIDI controller connected: " + d.name + " - play it to hear the selected channel.");
+                }
+            }
+        }
+    }
+    void handleIncomingMidiMessage (MidiInput*, const MidiMessage& m) override { engine.midiCollector.addMessageToQueue (m); }
+
+    void pushUndo()
+    {
+        const ScopedLock sl (project.lock);
+        undoStack.push_back (Snapshot::take (project));
+        undoStack.back().remoteEpoch = remoteEpoch;
+        if (undoStack.size() > 80) undoStack.erase (undoStack.begin());
+        redoStack.clear();
+    }
+    void swapHistory (std::vector<Snapshot>& from, std::vector<Snapshot>& to)
+    {
+        if (from.empty()) return;
+        const uint32 restoredEpoch = from.back().remoteEpoch;
+        {
+            const ScopedLock sl (project.lock);
+            to.push_back (Snapshot::take (project));
+            to.back().remoteEpoch = remoteEpoch;
+            from.back().restore (project);
+        }
+        from.pop_back();
+        // in a live session, undo only takes back YOUR edits: collaborators' later changes are put back on top
+        if (onHistoryRestored) onHistoryRestored (restoredEpoch);
+        lastSnap = 0;
+        ++changeCounter;
+        engine.rebuildInstruments();
+        selectedChannel = jlimit (0, jmax (0, (int) project.channels.size() - 1), selectedChannel);
+        dirty = true;
+        sendChangeMessage();
+    }
+
+    std::vector<Snapshot> undoStack, redoStack;
+    uint32 lastSnap = 0;
+};
+
+} // namespace zs
