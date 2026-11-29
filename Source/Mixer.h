@@ -17,7 +17,7 @@ public:
         if (auto* ed = p.createEditorIfNeeded()) setContentOwned (ed, true);
         else setContentOwned (new GenericAudioProcessorEditor (p), true);
         setResizable (false, false);
-        centreWithSize (getWidth(), getHeight());
+        if (Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr) centreWithSize (getWidth(), getHeight());
         setVisible (true);
         setAlwaysOnTop (true);
     }
@@ -42,7 +42,7 @@ public:
         setUsingNativeTitleBar (true);
         auto* list = new PluginListComponent (st.pluginFormats, st.knownPlugins, AppState::appDataDir().getChildFile ("scan-crash-guard.txt"), nullptr, true);
         setContentOwned (list, true);
-        centreWithSize (780, 540);
+        if (Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr) centreWithSize (780, 540); else setSize (780, 540);
         setResizable (true, false);
         setVisible (true);
     }
