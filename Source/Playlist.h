@@ -201,7 +201,7 @@ public:
                 ColourGradient gr (c.withMultipliedBrightness (t == hoverHeader ? 0.75f : 0.55f), rf.getX(), rf.getY(), Colour (0xff160406), rf.getRight(), rf.getBottom(), false);
                 g.setGradientFill (gr); g.fillRoundedRectangle (rf, 4);
                 g.saveState(); Path rp; rp.addRoundedRectangle (rf, 4); g.reduceClipRegion (rp);
-                g.setTiledImageFill (art::tile (1), 0, 0, 0.35f); g.fillRect (rf);
+                art::tiledFill (g, 1, 0.35f); g.fillRect (rf);
                 g.restoreState();
                 g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (rf, 4, 1);
                 g.setColour (c.brighter (0.4f)); g.fillRect (rf.getX() + 1, rf.getY() + 3, 3.0f, rf.getHeight() - 6);
@@ -255,14 +255,14 @@ public:
             // fast path: the pattern's notes are drawn once into an image and reused by every clip of it
             const int repW = (int) std::ceil (jmax (1, p.lengthSteps) * pxPerStep), bodyH = (int) body.getHeight();
             if (repW > 0 && repW <= 4096 && bodyH > 2)
-                if (auto* img = patternThumb (c.pattern, repW, bodyH, ink))
+                if (auto* img = patternThumb (c.pattern, repW, bodyH, ink, g.getInternalContext().getPhysicalPixelScaleFactor()))
                 {
                     g.saveState();
                     g.reduceClipRegion (body.toNearestInt());
                     const double plen = jmax (1, p.lengthSteps);
                     const double first = -std::fmod (c.offsetSec, plen);
                     for (double rep = first; rep < c.length; rep += plen)
-                        g.drawImageAt (*img, (int) std::round (body.getX() + rep * pxPerStep), (int) body.getY());
+                        g.drawImage (*img, Rectangle<float> ((float) (body.getX() + rep * pxPerStep), body.getY(), (float) repW, (float) bodyH), RectanglePlacement::stretchToFit);
                     g.restoreState();
                     goto patternDone;
                 }
@@ -358,7 +358,7 @@ public:
         g.drawRect (r, isSel ? 1.5f : 1.0f);
     }
     // one repetition of a pattern's notes, cached as an image (rebuilt when the notes, zoom or colour change)
-    struct PatternThumb { int64 sig = 0; int w = 0, h = 0; uint32 ink = 0; Image img; };
+    struct PatternThumb { int64 sig = 0; int w = 0, h = 0; uint32 ink = 0; Image img; float scale = 1; };
     std::map<int, PatternThumb> thumbs;
     static int64 patternSignature (const Pattern& p)
     {
@@ -367,17 +367,20 @@ public:
             for (auto& n : p.notes[c]) h = h * 31 + (int64) c * 7919 + n.pitch * 131 + (int64) std::llround (n.start * 64) * 17 + (int64) std::llround (n.length * 64);
         return h;
     }
-    const Image* patternThumb (int index, int w, int h, Colour ink)
+    // drawn at the screen's real pixel density so the notes in clips stay sharp on Retina / scaled displays
+    const Image* patternThumb (int index, int w, int h, Colour ink, float scale = 1.0f)
     {
+        scale = jlimit (1.0f, 3.0f, scale);
         const auto& p = st.project.patterns[(size_t) index];
         auto& t = thumbs[index];
         const auto sig = patternSignature (p);
-        if (t.sig == sig && t.w == w && t.h == h && t.ink == ink.getARGB() && t.img.isValid()) return &t.img;
+        if (t.sig == sig && t.w == w && t.h == h && t.ink == ink.getARGB() && t.img.isValid() && std::abs (t.scale - scale) < 0.01f) return &t.img;
         int lo = 127, hi = 0;
         for (auto& v : p.notes) for (auto& n : v) { lo = jmin (lo, n.pitch); hi = jmax (hi, n.pitch); }
-        t = PatternThumb { sig, w, h, ink.getARGB(), Image (Image::ARGB, w, h, true) };
+        t = PatternThumb { sig, w, h, ink.getARGB(), Image (Image::ARGB, jmax (1, (int) std::ceil (w * scale)), jmax (1, (int) std::ceil (h * scale)), true), scale };
         if (hi < lo) return &t.img;
         Graphics g (t.img);
+        g.addTransform (AffineTransform::scale (scale));
         const float range = (float) jmax (6, hi - lo + 1);
         g.setColour (ink);
         for (auto& v : p.notes)

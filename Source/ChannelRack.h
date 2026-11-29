@@ -252,7 +252,7 @@ public:
             {
                 ColourGradient ng (ch.colour.withMultipliedBrightness (c == armed ? 0.9f : 0.55f), nm.getX(), nm.getY(), Colour (0xff1a0507), nm.getRight(), nm.getBottom(), false);
                 g.setGradientFill (ng); g.fillRoundedRectangle (nm, 4);
-                g.saveState(); Path np; np.addRoundedRectangle (nm, 4); g.reduceClipRegion (np); g.setTiledImageFill (art::tile (2), 0, 0, 0.3f); g.fillRect (nm); g.restoreState();
+                g.saveState(); Path np; np.addRoundedRectangle (nm, 4); g.reduceClipRegion (np); art::tiledFill (g, 2, 0.3f); g.fillRect (nm); g.restoreState();
                 g.setColour (c == armed ? col::accent : Colours::black.withAlpha (0.7f)); g.drawRoundedRectangle (nm, 4, c == armed ? 1.6f : 1.0f);
             }
             else

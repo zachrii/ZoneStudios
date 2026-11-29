@@ -346,7 +346,7 @@ struct Workspace : public Component
             g.drawImage (custom, getLocalBounds().toFloat(), RectanglePlacement::fillDestination);
             g.fillAll (Colours::black.withAlpha (0.55f));
         }
-        else g.drawImageAt (cache.get (getWidth(), getHeight(), 1.0f), 0, 0);
+        else cache.draw (g, getLocalBounds());
     }
     void setBackground (const String& path) { custom = path.isNotEmpty() ? ImageFileFormat::loadFrom (File (path)) : Image(); repaint(); }
     void resized() override { wm.layout(); }
@@ -1086,7 +1086,7 @@ private:
         auto top = getLocalBounds().removeFromTop (topH).toFloat();
         ColourGradient gr (Colour (0xff2a0509), 0, 0, Colour (0xff0a0203), 0, top.getBottom(), false);
         g.setGradientFill (gr); g.fillRect (top);
-        g.setTiledImageFill (art::tile (2), 0, 0, 0.22f); g.fillRect (top);
+        art::tiledFill (g, 2, 0.22f); g.fillRect (top);
         g.setColour (Colours::black.withAlpha (0.35f)); g.fillRect (top.withTrimmedTop (topH * 0.5f));
         art::drawEmblem (g, Rectangle<float> (6, 4, 52, 52));
         art::drawLogo (g, Rectangle<float> (60, 6, 230, 46));

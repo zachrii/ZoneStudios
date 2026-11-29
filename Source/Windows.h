@@ -113,7 +113,7 @@ public:
         {
             ColourGradient gr (front ? Colour (0xff4a0a14) : Colour (0xff3a0810), 0, 0, Colour (0xff160406), 0, (float) titleH, false);
             g.setGradientFill (gr); g.fillRect (bar);
-            g.saveState(); g.reduceClipRegion (bar.toNearestInt()); g.setTiledImageFill (art::tile (2), 0, 0, 0.18f); g.fillRect (bar); g.restoreState();
+            g.saveState(); g.reduceClipRegion (bar.toNearestInt()); art::tiledFill (g, 2, 0.18f); g.fillRect (bar); g.restoreState();
         }
         else { g.setColour (front ? tok::surface3 : tok::surface2); g.fillRect (bar); }
         g.setColour (front ? tok::accent : tok::border); g.fillRect (bar.removeFromBottom (1.0f).withTrimmedLeft (isDocked() ? 0.0f : 0.0f));
@@ -177,7 +177,8 @@ private:
             if (over || down) { g.setColour (kind == Close ? tok::danger.withAlpha (down ? 0.9f : 0.75f) : tok::surface4); g.fillRoundedRectangle (r, tok::radiusSm); }
             const Colour ink = over ? tok::text : tok::textMuted;
             g.setColour (ink);
-            auto c = r.reduced (r.getWidth() * 0.3f);
+            const float gs = jmin (r.getWidth(), r.getHeight()) * 0.42f;      // glyphs are square whatever the button's shape
+            auto c = r.withSizeKeepingCentre (gs, gs);
             switch (kind)
             {
                 case Close: g.drawLine (c.getX(), c.getY(), c.getRight(), c.getBottom(), 1.4f); g.drawLine (c.getRight(), c.getY(), c.getX(), c.getBottom(), 1.4f); break;

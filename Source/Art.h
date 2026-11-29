@@ -37,6 +37,8 @@ namespace art
         return img;
     }
 
+    // scale textures are rendered at 3x and drawn scaled down, so they stay sharp on Retina / 125-200% screens
+    constexpr float tileRes = 3.0f;
     inline const Image& tile (int which)
     {
         static Image dark, red, small; static int version = -1;
@@ -44,15 +46,22 @@ namespace art
         {
             version = col::themeVersion;
             const Colour base (col::scaleBase);
-            dark = scaleTile (base.darker (0.9f), 22); red = scaleTile (base, 14); small = scaleTile (base.darker (0.5f), 9);
+            dark = scaleTile (base.darker (0.9f), (int) (22 * tileRes)); red = scaleTile (base, (int) (14 * tileRes)); small = scaleTile (base.darker (0.5f), (int) (9 * tileRes));
         }
         return which == 0 ? dark : (which == 1 ? red : small);
+    }
+    // use instead of setTiledImageFill (tile (n)...)
+    inline void tiledFill (Graphics& g, int which, float alpha)
+    {
+        FillType ft (tile (which), AffineTransform::scale (1.0f / tileRes));
+        ft.setOpacity (alpha);
+        g.setFillType (ft);
     }
 
     inline void fillScales (Graphics& g, const Path& p, int which, float alpha)
     {
         g.saveState();
-        g.setTiledImageFill (tile (which), 0, 0, alpha);
+        tiledFill (g, which, alpha);
         g.fillPath (p);
         g.restoreState();
     }
@@ -151,7 +160,7 @@ namespace art
         if (! small)
         {
             g.saveState(); g.reduceClipRegion (p);
-            g.setTiledImageFill (tile (2), 0, 0, 0.25f); g.fillRect (r);
+            tiledFill (g, 2, 0.25f); g.fillRect (r);
             g.restoreState();
         }
     }
@@ -229,17 +238,25 @@ namespace art
     // cached backdrop image for a given size
     struct BackdropCache
     {
-        Image img; int w = 0, h = 0, version = -1;
-        const Image& get (int width, int height, float strength = 1.0f)
+        Image img; int w = 0, h = 0, version = -1; float scale = 0;
+        // rendered at the screen's real pixel density (2x on Retina, 1.25-2x on scaled Windows screens)
+        const Image& get (int width, int height, float strength = 1.0f, float pixelScale = 1.0f)
         {
-            if (width != w || height != h || ! img.isValid() || version != col::themeVersion)
+            pixelScale = jlimit (1.0f, 4.0f, pixelScale);
+            if (width != w || height != h || ! img.isValid() || version != col::themeVersion || std::abs (pixelScale - scale) > 0.01f)
             {
-                w = width; h = height; version = col::themeVersion;
-                img = Image (Image::RGB, jmax (1, w), jmax (1, h), false);
+                w = width; h = height; version = col::themeVersion; scale = pixelScale;
+                img = Image (Image::RGB, jmax (1, (int) std::ceil (w * scale)), jmax (1, (int) std::ceil (h * scale)), false);
                 Graphics g (img);
+                g.addTransform (AffineTransform::scale (scale));
                 paintBackdrop (g, Rectangle<float> (0, 0, (float) w, (float) h), strength);
             }
             return img;
+        }
+        void draw (Graphics& g, Rectangle<int> area, float strength = 1.0f)
+        {
+            const auto& im = get (area.getWidth(), area.getHeight(), strength, g.getInternalContext().getPhysicalPixelScaleFactor());
+            g.drawImage (im, area.toFloat(), RectanglePlacement::stretchToFit);
         }
     };
 
@@ -249,22 +266,13 @@ namespace art
 
     inline void drawIconVector (Graphics& g, int icon, Rectangle<float> r, Colour c);
     // icons are small and drawn many times per frame (every clip, button, browser row): draw each size / colour once, then blit it
+    // icons are drawn as vectors every time: the old bitmap cache got resampled at fractional sizes and scales
+    // (125% Windows, Retina with interface size) and that made icons blurry. Vector icons are crisp everywhere.
     inline void drawIcon (Graphics& g, int icon, Rectangle<float> r, Colour c)
     {
-        const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
-        const int w = (int) std::ceil (r.getWidth() * scale), h = (int) std::ceil (r.getHeight() * scale);
-        if (w <= 0 || h <= 0 || w > 96 || h > 96) { drawIconVector (g, icon, r, c); return; }
-        static std::unordered_map<uint64, Image> cache;
-        const uint64 key = ((uint64) (uint32) icon << 48) ^ ((uint64) (uint32) w << 36) ^ ((uint64) (uint32) h << 24) ^ (uint64) c.getARGB() * 2654435761ull;
-        auto it = cache.find (key);
-        if (it == cache.end())
-        {
-            if (cache.size() > 2000) cache.clear();
-            Image img (Image::ARGB, w, h, true);
-            { Graphics ig (img); drawIconVector (ig, icon, Rectangle<float> (0, 0, (float) w, (float) h), c); }
-            it = cache.emplace (key, img).first;
-        }
-        g.drawImage (it->second, r, RectanglePlacement::stretchToFit);
+        if (r.getWidth() <= 0.5f || r.getHeight() <= 0.5f) return;
+        if (! g.getClipBounds().toFloat().intersects (r)) return;
+        drawIconVector (g, icon, r, c);
     }
     inline void drawIconVector (Graphics& g, int icon, Rectangle<float> r, Colour c)
     {
