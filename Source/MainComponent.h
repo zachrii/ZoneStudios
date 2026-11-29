@@ -686,6 +686,7 @@ public:
             for (int i = 1; i <= 3; ++i) lay.addItem (1410 + i, "Load layout " + String (i), st.layouts->getChildByName ("L" + String (i)) != nullptr);
             m.addSubMenu ("Window layouts", lay);
             item (46, "Record MIDI keyboard notes", {}, true, st.engine.midiRecord);
+            item (57, "Smooth scrolling and zooming", {}, true, st.smoothScroll);
             m.addSeparator();
             item (47, "Plugin manager (scan plugins)..."); item (48, "Find ZoneTune");
             PopupMenu links;
@@ -801,6 +802,7 @@ public:
             case 44: st.engine.metronome = ! st.engine.metronome; break;
             case 45: st.engine.monitorInput = ! st.engine.monitorInput; break;
             case 46: st.engine.midiRecord = ! st.engine.midiRecord; break;
+            case 57: st.smoothScroll = ! st.smoothScroll; Glide::enabled = st.smoothScroll; st.saveSettings(); break;
             case 47: mixer.openScanner(); break;
             case 48: mixer.findZoneTune ([this] { if (st.notify) st.notify ("ZoneTune found - it's in every mixer slot menu now."); }); break;
             case 50: saveLogger(); break;

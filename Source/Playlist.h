@@ -128,8 +128,8 @@ public:
             const float x = stepToX (bar * 16.0);
             if (x > getWidth()) break;
             if (bar % barEvery != 0) continue;
-            g.setColour (col::dim); g.setFont (zfont (11.5f, true));
-            g.drawText (String (bar + 1), (int) x + 3, toolH + 2, 40, rulerH - 4, Justification::centredLeft);
+            g.setColour (col::dim);
+            fastText (g, String (bar + 1), { (int) x + 3, toolH + 2, 40, rulerH - 4 }, 11.5f, true);
             g.setColour (col::line); g.drawVerticalLine ((int) x, (float) toolH + rulerH * 0.55f, (float) (toolH + rulerH));
         }
 
@@ -204,8 +204,8 @@ public:
             g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (rf, 4, 1);
             g.setColour (c.brighter (0.4f)); g.fillRect (rf.getX() + 1, rf.getY() + 3, 3.0f, rf.getHeight() - 6);
             // name
-            g.setColour (tr.mute ? col::dim : col::text); g.setFont (zfont (jmin (14.0f, rf.getHeight() * 0.36f), true));
-            g.drawText (tr.name, row.reduced (10, 0).withTrimmedRight (30), Justification::topLeft, true);
+            g.setColour (tr.mute ? col::dim : col::text);
+            fastText (g, tr.name, row.reduced (10, 0).withTrimmedRight (30), std::round (jmin (14.0f, rf.getHeight() * 0.36f) * 2) / 2, true, Justification::topLeft);
             // mute LED + rec dot
             const auto led = Rectangle<float> (rf.getRight() - 16, rf.getBottom() - 16, 10, 10);
             const bool silent = ! st.project.trackPlays (t);
@@ -214,7 +214,7 @@ public:
             const int ins = tr.insert;
             const auto rec = Rectangle<float> (rf.getRight() - 16, rf.getY() + 5, 10, 10);
             g.setColour (armed > 0 && armed == ins ? col::ember : Colour (0xff3a1014)); g.fillEllipse (rec);
-            if (rf.getHeight() > 34) { g.setColour (col::dim); g.setFont (zfont (10.0f)); g.drawText (ins > 0 ? "Insert " + String (ins) : "Master", row.reduced (10, 3), Justification::bottomLeft); }
+            if (rf.getHeight() > 34) { g.setColour (col::dim); fastText (g, ins > 0 ? "Insert " + String (ins) : "Master", row.reduced (10, 3), 10.0f, false, Justification::bottomLeft); }
         }
         g.restoreState();
         g.setColour (Colour (0xff3a0e14)); g.drawVerticalLine (headerW - 1, (float) toolH, (float) getHeight());
@@ -235,13 +235,28 @@ public:
         // header icon + name
         g.setColour (Colours::black.withAlpha (0.8f * alpha));
         art::drawIcon (g, c.kind == Clip::AudioClip ? art::Wave : (c.kind == Clip::AutomationClip ? art::Automation : art::ChannelRack), head.withWidth (head.getHeight()), Colours::black.withAlpha (0.8f));
-        g.setColour (Colours::white.withAlpha (0.92f * alpha)); g.setFont (zfont (jmin (11.5f, head.getHeight() * 0.85f), true));
-        g.drawText (clipName (c), head.withTrimmedLeft (head.getHeight() + 1).toNearestInt(), Justification::centredLeft, true);
+        g.setColour (Colours::white.withAlpha (0.92f * alpha));
+        fastText (g, clipName (c), head.withTrimmedLeft (head.getHeight() + 1).toNearestInt(), std::round (jmin (11.5f, head.getHeight() * 0.85f) * 2) / 2, true);
         // content
         const Colour ink = base.brighter (0.5f).withAlpha (alpha);
         if (c.kind == Clip::PatternClip && isPositiveAndBelow (c.pattern, (int) st.project.patterns.size()))
         {
             const auto& p = st.project.patterns[(size_t) c.pattern];
+            // fast path: the pattern's notes are drawn once into an image and reused by every clip of it
+            const int repW = (int) std::ceil (jmax (1, p.lengthSteps) * pxPerStep), bodyH = (int) body.getHeight();
+            if (repW > 0 && repW <= 4096 && bodyH > 2)
+                if (auto* img = patternThumb (c.pattern, repW, bodyH, ink))
+                {
+                    g.saveState();
+                    g.reduceClipRegion (body.toNearestInt());
+                    const double plen = jmax (1, p.lengthSteps);
+                    const double first = -std::fmod (c.offsetSec, plen);
+                    for (double rep = first; rep < c.length; rep += plen)
+                        g.drawImageAt (*img, (int) std::round (body.getX() + rep * pxPerStep), (int) body.getY());
+                    g.restoreState();
+                    goto patternDone;
+                }
+            {
             int lo = 127, hi = 0;
             for (auto& v : p.notes) for (auto& n : v) { lo = jmin (lo, n.pitch); hi = jmax (hi, n.pitch); }
             if (hi >= lo)
@@ -260,6 +275,8 @@ public:
                             g.fillRect (x, y, jmax (2.0f, (float) (jmin (n.length, c.length - s) * pxPerStep) - 1), jmax (1.5f, (body.getHeight() - 4) / range * 0.8f));
                         }
             }
+            }
+            patternDone:;
         }
         else if (c.kind == Clip::AudioClip && isPositiveAndBelow (c.asset, (int) st.project.assets.size()))
         {
@@ -330,6 +347,40 @@ public:
         g.setColour (isSel ? Colours::white : Colours::black.withAlpha (0.7f));
         g.drawRect (r, isSel ? 1.5f : 1.0f);
     }
+    // one repetition of a pattern's notes, cached as an image (rebuilt when the notes, zoom or colour change)
+    struct PatternThumb { int64 sig = 0; int w = 0, h = 0; uint32 ink = 0; Image img; };
+    std::map<int, PatternThumb> thumbs;
+    static int64 patternSignature (const Pattern& p)
+    {
+        int64 h = (int64) p.lengthSteps * 1000003;
+        for (size_t c = 0; c < p.notes.size(); ++c)
+            for (auto& n : p.notes[c]) h = h * 31 + (int64) c * 7919 + n.pitch * 131 + (int64) std::llround (n.start * 64) * 17 + (int64) std::llround (n.length * 64);
+        return h;
+    }
+    const Image* patternThumb (int index, int w, int h, Colour ink)
+    {
+        const auto& p = st.project.patterns[(size_t) index];
+        auto& t = thumbs[index];
+        const auto sig = patternSignature (p);
+        if (t.sig == sig && t.w == w && t.h == h && t.ink == ink.getARGB() && t.img.isValid()) return &t.img;
+        int lo = 127, hi = 0;
+        for (auto& v : p.notes) for (auto& n : v) { lo = jmin (lo, n.pitch); hi = jmax (hi, n.pitch); }
+        t = PatternThumb { sig, w, h, ink.getARGB(), Image (Image::ARGB, w, h, true) };
+        if (hi < lo) return &t.img;
+        Graphics g (t.img);
+        const float range = (float) jmax (6, hi - lo + 1);
+        g.setColour (ink);
+        for (auto& v : p.notes)
+            for (auto& n : v)
+            {
+                if (n.start < 0 || n.start >= p.lengthSteps) continue;
+                const float x = (float) (n.start * pxPerStep);
+                const float y = 2 + (h - 5) * (1.0f - (n.pitch - lo + 0.5f) / range);
+                g.fillRect (x, y, jmax (2.0f, (float) (n.length * pxPerStep) - 1), jmax (1.5f, (h - 4) / range * 0.8f));
+            }
+        return &t.img;
+    }
+
     // a muted take hidden behind the take that plays in the same spot (comping)
     bool hiddenTake (int i) const
     {
@@ -409,8 +460,36 @@ public:
         const double centre = xToStep (headerW + gridBounds().getWidth() * 0.5f);
         pxPerStep = jlimit (0.6f, 60.0f, z);
         scrollX = jmax (0.0, centre - gridBounds().getWidth() * 0.5 / pxPerStep);
+        zoomGlide.jump (pxPerStep); xGlide.jump (scrollX); yGlide.jump (scrollY);
         updateScrollbars(); repaint();
     }
+    // zoom towards the mouse: the bar under the cursor stays under the cursor while it animates
+    void zoomAt (float factor, float mouseX)
+    {
+        zoomAnchorX = jlimit ((float) gridBounds().getX(), (float) gridBounds().getRight(), mouseX);
+        zoomAnchorStep = xToStep (zoomAnchorX);
+        if (! zoomGlide.active) zoomGlide.jump (pxPerStep);
+        zoomGlide.to (jlimit (0.6, 60.0, zoomGlide.target * factor));
+        if (! zoomGlide.active) applyZoom();
+        if (! isTimerRunning() || animating == false) { animating = true; startTimerHz (60); }
+    }
+    void applyZoom()
+    {
+        pxPerStep = (float) zoomGlide.value;
+        scrollX = jmax (0.0, zoomAnchorStep - (zoomAnchorX - gridBounds().getX()) / pxPerStep);
+        xGlide.jump (scrollX);
+        updateScrollbars(); repaint();
+    }
+    void scrollBy (double dxSteps, double dyPx)
+    {
+        const double maxY = jmax (0.0, (double) totalTracksHeight() - gridBounds().getHeight());
+        if (dxSteps != 0) { if (! xGlide.active) xGlide.jump (scrollX); xGlide.to (jmax (0.0, xGlide.target + dxSteps)); if (! xGlide.active) scrollX = xGlide.value; }
+        if (dyPx != 0) { if (! yGlide.active) yGlide.jump (scrollY); yGlide.to (jlimit (0.0, maxY, yGlide.target + dyPx)); if (! yGlide.active) scrollY = yGlide.value; }
+        animating = true; startTimerHz (60);
+        updateScrollbars(); repaint();
+    }
+    Glide xGlide, yGlide, zoomGlide;
+    float zoomAnchorX = 0; double zoomAnchorStep = 0; bool animating = false; float lastHeadX = -1;
 
     // ------------------------------------------------------------ mouse
     void mouseMove (const MouseEvent& e) override
@@ -585,11 +664,10 @@ public:
     }
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
-        if (e.mods.isCommandDown() || e.mods.isCtrlDown()) { setZoom (pxPerStep * (w.deltaY > 0 ? 1.15f : 1 / 1.15f)); return; }
+        if (e.mods.isCommandDown() || e.mods.isCtrlDown()) { zoomAt (w.deltaY > 0 ? 1.2f : 1 / 1.2f, e.position.x); return; }
         if (e.mods.isAltDown()) { baseTrackH = jlimit (24, 140, baseTrackH + (w.deltaY > 0 ? 6 : -6)); updateScrollbars(); repaint(); return; }
-        if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY)) scrollX = jmax (0.0, scrollX - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerStep);
-        else scrollY = jlimit (0.0, jmax (0.0, (double) totalTracksHeight() - gridBounds().getHeight()), scrollY - w.deltaY * 300);
-        updateScrollbars(); repaint();
+        if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY)) scrollBy (-(w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerStep, 0);
+        else scrollBy (0, -w.deltaY * 300);
     }
 
     bool keyPressed (const KeyPress& k) override
@@ -1091,7 +1169,7 @@ private:
     }
     void scrollBarMoved (ScrollBar* b, double v) override
     {
-        if (b == &hbar) scrollX = v; else scrollY = v;
+        if (b == &hbar) { scrollX = v; xGlide.jump (v); } else { scrollY = v; yGlide.jump (v); }
         repaint();
     }
     void changeListenerCallback (ChangeBroadcaster*) override
@@ -1102,9 +1180,36 @@ private:
     uint32 seenEpoch = 0;
     void timerCallback() override
     {
+        // smooth scroll / zoom
+        if (animating)
+        {
+            bool moving = false;
+            if (zoomGlide.step()) { applyZoom(); moving = true; }
+            if (xGlide.step()) { scrollX = xGlide.value; moving = true; }
+            if (yGlide.step()) { scrollY = yGlide.value; moving = true; }
+            if (moving) { updateScrollbars(); repaint(); }
+            else { animating = false; startTimerHz (30); }
+        }
         const bool p = st.engine.playing.load();
-        if (p && st.engine.songMode) { scrollToPlayhead(); repaint(); }
-        else if (p != wasPlaying || liveTake != nullptr) repaint();
+        if (p && st.engine.songMode)
+        {
+            const double before = scrollX;
+            scrollToPlayhead();
+            const float x = stepToX (st.engine.position.load());
+            if (scrollX != before || liveTake != nullptr || lastHeadX < 0 || animating) { xGlide.jump (scrollX); repaint(); }
+            else if ((int) x != (int) lastHeadX)
+            {
+                // only the playhead moved: repaint the two thin strips instead of the whole arrangement
+                repaint ((int) lastHeadX - 8, 0, 16, getHeight());
+                repaint ((int) x - 8, 0, 16, getHeight());
+            }
+            lastHeadX = x;
+        }
+        else
+        {
+            if (p != wasPlaying || liveTake != nullptr) repaint();
+            lastHeadX = -1;
+        }
         wasPlaying = p;
     }
 

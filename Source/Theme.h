@@ -1,5 +1,6 @@
 // Zone Studios - "Anaconda" theme (matches ZoneTune)
 #pragma once
+#include <unordered_map>
 #include <juce_gui_extra/juce_gui_extra.h>
 
 namespace zs
@@ -43,6 +44,65 @@ namespace col
 inline Font zfont (float size, bool bold = false)
 {
     return Font (FontOptions (size, bold ? Font::bold : Font::plain));
+}
+
+// Eases a value towards a target the same way at any frame rate (scrolling, zooming). Settings: "Smooth scrolling".
+struct Glide
+{
+    double value = 0, target = 0, lastMs = 0;
+    bool active = false;
+    static inline bool enabled = true;
+    void jump (double v) { value = target = v; active = false; }
+    void to (double v) { target = v; if (! enabled) { value = v; active = false; return; } if (! active) { active = true; lastMs = Time::getMillisecondCounterHiRes(); } }
+    // advance; returns true while it is still moving
+    bool step (double timeConstantMs = 55.0)
+    {
+        if (! active) return false;
+        const double now = Time::getMillisecondCounterHiRes();
+        const double dt = jlimit (0.0, 100.0, now - lastMs); lastMs = now;
+        value += (target - value) * (1.0 - std::exp (-dt / timeConstantMs));
+        if (std::abs (target - value) <= std::abs (target) * 1.0e-4 + 1.0e-3) { value = target; active = false; }
+        return true;
+    }
+};
+
+// Laying out text is the slowest part of drawing a busy screen (every clip name, every frame).
+// fastText caches the laid-out glyphs, so a name drawn again at the same size costs a blit, not a re-layout.
+struct TextCache
+{
+    struct Entry { GlyphArrangement ga; uint32 lastUse = 0; };
+    std::unordered_map<String, Entry> map;
+    uint32 clock = 0;
+    const GlyphArrangement& get (const String& text, float size, bool bold, int w, int h, Justification j)
+    {
+        const String key = text + "\x01" + String (size, 1) + (bold ? "b" : "") + String (w) + "x" + String (h) + "j" + String (j.getFlags());
+        auto it = map.find (key);
+        if (it == map.end())
+        {
+            if (map.size() > 6000) prune();
+            Entry e;
+            e.ga.addCurtailedLineOfText (zfont (size, bold), text, 0, 0, (float) w, true);
+            e.ga.justifyGlyphs (0, e.ga.getNumGlyphs(), 0, 0, (float) w, (float) h, j);
+            it = map.emplace (key, std::move (e)).first;
+        }
+        it->second.lastUse = ++clock;
+        return it->second.ga;
+    }
+    void prune()
+    {
+        std::vector<uint32> uses; uses.reserve (map.size());
+        for (auto& [k, e] : map) uses.push_back (e.lastUse);
+        std::nth_element (uses.begin(), uses.begin() + (long) uses.size() / 2, uses.end());
+        const uint32 cut = uses[uses.size() / 2];
+        for (auto it = map.begin(); it != map.end();) it = it->second.lastUse < cut ? map.erase (it) : std::next (it);
+    }
+    static TextCache& instance() { static TextCache c; return c; }
+};
+inline void fastText (Graphics& g, const String& text, Rectangle<int> r, float size, bool bold = false, Justification j = Justification::centredLeft)
+{
+    if (text.isEmpty() || r.getWidth() <= 2 || r.getHeight() <= 2) return;
+    if (! g.getClipBounds().intersects (r)) return;
+    TextCache::instance().get (text, size, bold, r.getWidth(), r.getHeight(), j).draw (g, AffineTransform::translation ((float) r.getX(), (float) r.getY()));
 }
 
 class ZoneLAF : public LookAndFeel_V4

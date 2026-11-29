@@ -1,5 +1,6 @@
 // Zone Studios - procedural "Red Anaconda" artwork: scale textures, serpent backgrounds, logo, eye, icons
 #pragma once
+#include <unordered_map>
 #include "Theme.h"
 
 namespace zs
@@ -208,7 +209,26 @@ namespace art
     enum Icon { Playlist = 0, PianoRoll, ChannelRack, Mixer, Browser, Plugins, Assistant, Logger, LoopStarter, Metronome,
                 Record, Play, Pause, Stop, Undo, Redo, Magnet, Pencil, Select, Slice, Mute, Delete, Zoom, Help, Gear, Mic, Plus, Scissors, Wave, Automation, Chord, People };
 
+    inline void drawIconVector (Graphics& g, int icon, Rectangle<float> r, Colour c);
+    // icons are small and drawn many times per frame (every clip, button, browser row): draw each size / colour once, then blit it
     inline void drawIcon (Graphics& g, int icon, Rectangle<float> r, Colour c)
+    {
+        const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+        const int w = (int) std::ceil (r.getWidth() * scale), h = (int) std::ceil (r.getHeight() * scale);
+        if (w <= 0 || h <= 0 || w > 96 || h > 96) { drawIconVector (g, icon, r, c); return; }
+        static std::unordered_map<uint64, Image> cache;
+        const uint64 key = ((uint64) (uint32) icon << 48) ^ ((uint64) (uint32) w << 36) ^ ((uint64) (uint32) h << 24) ^ (uint64) c.getARGB() * 2654435761ull;
+        auto it = cache.find (key);
+        if (it == cache.end())
+        {
+            if (cache.size() > 2000) cache.clear();
+            Image img (Image::ARGB, w, h, true);
+            { Graphics ig (img); drawIconVector (ig, icon, Rectangle<float> (0, 0, (float) w, (float) h), c); }
+            it = cache.emplace (key, img).first;
+        }
+        g.drawImage (it->second, r, RectanglePlacement::stretchToFit);
+    }
+    inline void drawIconVector (Graphics& g, int icon, Rectangle<float> r, Colour c)
     {
         r = r.reduced (r.getWidth() * 0.18f);
         const float x = r.getX(), y = r.getY(), w = r.getWidth(), h = r.getHeight();

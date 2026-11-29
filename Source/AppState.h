@@ -25,6 +25,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     // settings
     int recordBits = 24, countInBars = 0, theme = 0;
     float metroVol = 1.0f, uiScale = 1.0f;
+    bool smoothScroll = true;
     String bgImage;
     StringArray recentFiles, favorites, kitFolders, recentSounds;
     std::unique_ptr<XmlElement> layouts { new XmlElement ("Layouts") };
@@ -69,6 +70,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
             recordBits = x->getIntAttribute ("recordBits", 24);
             countInBars = x->getIntAttribute ("countIn", 0); theme = x->getIntAttribute ("theme", 0);
             metroVol = (float) x->getDoubleAttribute ("metroVol", 1.0); uiScale = (float) x->getDoubleAttribute ("uiScale", 1.0);
+            smoothScroll = x->getBoolAttribute ("smooth", true); Glide::enabled = smoothScroll;
             bgImage = x->getStringAttribute ("bgImage");
             collabServer = x->getStringAttribute ("collabServer"); collabName = x->getStringAttribute ("collabName");
             recentFiles.clear(); favorites.clear();
@@ -87,7 +89,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         XmlElement x ("ZoneStudiosSettings");
         x.setAttribute ("recordBits", recordBits);
         x.setAttribute ("countIn", countInBars); x.setAttribute ("theme", theme); x.setAttribute ("metroVol", metroVol);
-        x.setAttribute ("uiScale", uiScale); x.setAttribute ("bgImage", bgImage);
+        x.setAttribute ("uiScale", uiScale); x.setAttribute ("bgImage", bgImage); x.setAttribute ("smooth", smoothScroll);
         x.setAttribute ("collabServer", collabServer); x.setAttribute ("collabName", collabName);
         for (auto& r : recentFiles) x.createNewChildElement ("Recent")->setAttribute ("path", r);
         for (auto& r : favorites) x.createNewChildElement ("Fav")->setAttribute ("path", r);

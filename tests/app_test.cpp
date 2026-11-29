@@ -89,6 +89,36 @@ int main()
         }
         mc->keymap.resetAll();
         check (mc->keymap.keyFor ("act:record", KeyPress ('r')) == KeyPress ('r'), "reset all restores defaults");
+        // ---- smooth zoom anchored at the mouse
+        {
+            auto& pl = mc->playlist;
+            pl.setZoom (6.0f);
+            const float mx = pl.gridBounds().getX() + 400.0f;
+            const double under = pl.xToStep (mx);
+            MouseWheelDetails w {}; w.deltaY = 0.5f;
+            auto src = Desktop::getInstance().getMainMouseSource();
+            MouseEvent ev (src, { mx, 300.0f }, ModifierKeys (ModifierKeys::commandModifier), 1, 0,0,0,0, &pl, &pl, Time::getCurrentTime(), { mx, 300.0f }, Time::getCurrentTime(), 1, false);
+            pl.mouseWheelMove (ev, w);
+            MessageManager::getInstance()->runDispatchLoopUntil (25);
+            const float mid = pl.pxPerStep;
+            MessageManager::getInstance()->runDispatchLoopUntil (600);
+            check (mid > 6.0f && mid < 7.19f, "zoom animates through in-between values (" + String (mid, 2) + ")");
+            check (std::abs (pl.pxPerStep - 7.2f) < 0.01f, "...and lands on the target (" + String (pl.pxPerStep, 2) + ")");
+            check (std::abs (pl.xToStep (mx) - under) < 0.05, "the bar under the mouse stays under the mouse (" + String (under, 2) + " -> " + String (pl.xToStep (mx), 2) + ")");
+            Glide::enabled = false;
+            pl.mouseWheelMove (ev, w);
+            check (std::abs (pl.pxPerStep - 8.64f) < 0.01f, "smooth scrolling off: zoom is instant");
+            Glide::enabled = true;
+            // scrolling glides too
+            const double x0 = pl.scrollX;
+            MouseWheelDetails h {}; h.deltaX = -0.5f;
+            MouseEvent ev2 (src, { mx, 300.0f }, ModifierKeys(), 1, 0,0,0,0, &pl, &pl, Time::getCurrentTime(), { mx, 300.0f }, Time::getCurrentTime(), 1, false);
+            pl.mouseWheelMove (ev2, h);
+            MessageManager::getInstance()->runDispatchLoopUntil (20);
+            const double xm = pl.scrollX;
+            MessageManager::getInstance()->runDispatchLoopUntil (600);
+            check (xm > x0 && xm < pl.scrollX && std::abs (pl.scrollX - (x0 + 100.0 / pl.pxPerStep)) < 0.05, "horizontal scroll glides to the right place");
+        }
         auto img = mc->createComponentSnapshot (mc->getLocalBounds());
         mc->openPalette(); mc->palette.input.setText ("add", true); MessageManager::getInstance()->runDispatchLoopUntil (30);
         auto pimg = mc->createComponentSnapshot (mc->palette.getBounds());

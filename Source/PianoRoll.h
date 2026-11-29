@@ -518,9 +518,23 @@ public:
 
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
-        if (e.mods.isCommandDown() || e.mods.isCtrlDown()) { pxPerStep = jlimit (6.0f, 90.0f, pxPerStep * (w.deltaY > 0 ? 1.15f : 1 / 1.15f)); repaint(); return; }
+        if (e.mods.isCommandDown() || e.mods.isCtrlDown())
+        {
+            // zoom towards the mouse, animated
+            zoomAnchorX = jmax ((float) keysW, e.position.x); zoomAnchorStep = xToStep (zoomAnchorX);
+            if (! zoomGlide.active) zoomGlide.jump (pxPerStep);
+            zoomGlide.to (jlimit (6.0, 90.0, zoomGlide.target * (w.deltaY > 0 ? 1.2 : 1 / 1.2)));
+            if (! zoomGlide.active) applyZoom();
+            startTimerHz (60); return;
+        }
         if (e.mods.isAltDown()) { rowH = jlimit (8, 28, rowH + (w.deltaY > 0 ? 1 : -1)); repaint(); return; }
-        if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY)) { scrollX = jmax (0.0, scrollX - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 120 / pxPerStep); repaint(); return; }
+        if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+        {
+            if (! xGlide.active) xGlide.jump (scrollX);
+            xGlide.to (jmax (0.0, xGlide.target - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 160 / pxPerStep));
+            if (! xGlide.active) { scrollX = xGlide.value; repaint(); }
+            startTimerHz (60); return;
+        }
         topPitch = jlimit (visibleRows(), 127, topPitch + (w.deltaY > 0 ? 2 : -2));
         repaint();
     }
@@ -1152,8 +1166,14 @@ private:
         detectChords();
         repaint();
     }
+    void applyZoom() { pxPerStep = (float) zoomGlide.value; scrollX = jmax (0.0, zoomAnchorStep - (zoomAnchorX - keysW) / pxPerStep); xGlide.jump (scrollX); repaint(); }
+    Glide xGlide, zoomGlide; float zoomAnchorX = 0; double zoomAnchorStep = 0;
     void timerCallback() override
     {
+        bool moving = false;
+        if (zoomGlide.step()) { applyZoom(); moving = true; }
+        if (xGlide.step()) { scrollX = xGlide.value; repaint(); moving = true; }
+        if (! moving && getTimerInterval() < 30) startTimerHz (30);
         if (st.engine.playing && ! st.engine.songMode) { updateCurrentChord(); repaint(); }
         else if (wasPlaying) repaint();
         wasPlaying = st.engine.playing;
