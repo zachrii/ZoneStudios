@@ -66,8 +66,10 @@ public:
             inst->prepare (sampleRate);
             fresh.push_back (std::move (inst));
         }
+        std::vector<int> chokes (fresh.size() + 1, -1);
         const ScopedLock sl (project.lock);
         instruments.swap (fresh);
+        chokeAt.swap (chokes);
         pendingOffs.clear();
     }
 
@@ -84,6 +86,10 @@ public:
     {
         const ScopedLock sl (project.lock);
         if (! isPositiveAndBelow (channel, (int) instruments.size())) return;
+        if (isPositiveAndBelow (channel, (int) project.channels.size()) && project.channels[(size_t) channel].type == InstType::Sampler)
+            if (const int g = project.channels[(size_t) channel].sampler.chokeGroup; g > 0)
+                for (int d = 0; d < (int) instruments.size() && d < (int) project.channels.size(); ++d)
+                    if (d != channel && project.channels[(size_t) d].type == InstType::Sampler && project.channels[(size_t) d].sampler.chokeGroup == g) instruments[(size_t) d]->choke();
         instruments[(size_t) channel]->noteOn (pitch, vel);
         pendingOffs.push_back ({ channel, pitch, (int) (sampleRate * seconds) });
     }
@@ -592,6 +598,20 @@ private:
 
         // ---------- instruments: render in segments split at events
         const int mp = (int) std::round (masterPitch.load());
+        // choke groups: a note on one channel cuts the others in its group, at the exact sample it starts
+        const int numInst = jmin ((int) instruments.size(), (int) project.channels.size(), (int) chokeAt.size());
+        for (int c = 0; c < numInst; ++c) chokeAt[(size_t) c] = -1;
+        auto chokeFrom = [&] (int c, int off)
+        {
+            const auto& ch = project.channels[(size_t) c];
+            const int g = ch.type == InstType::Sampler ? ch.sampler.chokeGroup : 0;
+            if (g <= 0) return;
+            for (int d = 0; d < numInst; ++d)
+                if (d != c && project.channels[(size_t) d].type == InstType::Sampler && project.channels[(size_t) d].sampler.chokeGroup == g)
+                    chokeAt[(size_t) d] = chokeAt[(size_t) d] < 0 ? off : jmin (chokeAt[(size_t) d], off);
+        };
+        for (auto& o : ons) if (o.channel < numInst && channelAudible (o.channel)) chokeFrom (o.channel, jlimit (0, n - 1, o.offset));
+        if (live0 >= 0 && live0 < numInst) for (auto& e : liveEvs) if (e.on) chokeFrom (live0, jlimit (0, n - 1, e.off));
         for (int c = 0; c < (int) instruments.size() && c < (int) project.channels.size(); ++c)
         {
             auto& ch = project.channels[(size_t) c];
@@ -615,12 +635,21 @@ private:
 
             int cursor = 0;
             auto& inst = *instruments[(size_t) c];
+            inst.tempo = project.bpm;
+            const int chokeOff = c < (int) chokeAt.size() ? chokeAt[(size_t) c] : -1;
+            bool choked = chokeOff < 0;
             for (auto& e : evs)
             {
+                if (! choked && chokeOff <= e.off)
+                {
+                    if (chokeOff > cursor) { inst.render (L + cursor, R + cursor, chokeOff - cursor); cursor = chokeOff; }
+                    inst.choke(); choked = true;
+                }
                 if (e.off > cursor) { inst.render (L + cursor, R + cursor, e.off - cursor); cursor = e.off; }
                 if (e.on) { if (channelAudible (c)) { inst.nextPan = e.pan; inst.noteOn (e.pitch, e.vel, e.slide); } }
                 else inst.noteOff (e.pitch);
             }
+            if (! choked) { if (chokeOff > cursor) { inst.render (L + cursor, R + cursor, chokeOff - cursor); cursor = chokeOff; } inst.choke(); }
             if (cursor < n) inst.render (L + cursor, R + cursor, n - cursor);
 
             const float pl = ch.volume * std::sqrt (0.5f * (1.0f - ch.pan)), pr = ch.volume * std::sqrt (0.5f * (1.0f + ch.pan));
@@ -862,6 +891,7 @@ private:
     double sampleRate = 44100.0;
     int blockSize = 512, maxBlock = 4096, roundTripLatency = 0, maxPluginLatency = 0;
     std::vector<std::unique_ptr<Instrument>> instruments;
+    std::vector<int> chokeAt;        // per channel: sample in this block where its choke group cuts it (-1 = no)
     std::vector<AudioBuffer<float>> trackBufs, outBufs;
     std::vector<int> order;
     AudioBuffer<float> chanBuf, dryBuf;

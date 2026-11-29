@@ -31,8 +31,7 @@ struct ProjectIO
             e->setAttribute ("wave", s.wave); e->setAttribute ("a", s.attack); e->setAttribute ("d", s.decay); e->setAttribute ("s", s.sustain);
             e->setAttribute ("r", s.release); e->setAttribute ("cut", s.cutoff); e->setAttribute ("res", s.resonance);
             e->setAttribute ("det", s.detune); e->setAttribute ("oct", s.octave); e->setAttribute ("glide", s.glide);
-            e->setAttribute ("sa", c.sampler.attack); e->setAttribute ("sr", c.sampler.release); e->setAttribute ("sp", c.sampler.pitch);
-            e->setAttribute ("srev", c.sampler.reverse); e->setAttribute ("sone", c.sampler.oneShot); e->setAttribute ("solo", c.solo);
+            c.sampler.writeLegacy (*e); e->setAttribute ("solo", c.solo);
             if (c.type == InstType::Plugin)
             {
                 const String ix = c.plugin != nullptr ? AppState::instrumentXml (*c.plugin) : c.missingPlugin;
@@ -234,8 +233,7 @@ struct ProjectIO
                     s.release = (float) e->getDoubleAttribute ("r", 0.25); s.cutoff = (float) e->getDoubleAttribute ("cut", 6000);
                     s.resonance = (float) e->getDoubleAttribute ("res", 0.2); s.detune = (float) e->getDoubleAttribute ("det", 0.2);
                     s.octave = e->getIntAttribute ("oct"); s.glide = (float) e->getDoubleAttribute ("glide", 0.06);
-                    c.sampler.attack = (float) e->getDoubleAttribute ("sa", 0.001); c.sampler.release = (float) e->getDoubleAttribute ("sr", 0.05);
-                    c.sampler.pitch = (float) e->getDoubleAttribute ("sp"); c.sampler.reverse = e->getBoolAttribute ("srev"); c.sampler.oneShot = e->getBoolAttribute ("sone", true);
+                    c.sampler.readLegacy (*e);
                     c.solo = e->getBoolAttribute ("solo");
                     if (c.type == InstType::Plugin)
                         if (auto* ins = e->getChildByName ("Instrument")) c.missingPlugin = ins->toString (XmlElement::TextFormat().singleLine().withoutHeader());   // loaded right after

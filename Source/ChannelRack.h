@@ -3,6 +3,7 @@
 #include "AppState.h"
 #include "Art.h"
 #include "Presets.h"
+#include "SamplerEditor.h"
 
 namespace zs
 {
@@ -66,8 +67,6 @@ public:
             revB.setToggleState (c.sampler.reverse, dontSendNotification); shotB.setToggleState (c.sampler.oneShot, dontSendNotification);
             revB.onClick = [this] { sampler ([this] (SamplerParams& sp) { sp.reverse = revB.getToggleState(); }); };
             shotB.onClick = [this] { sampler ([this] (SamplerParams& sp) { sp.oneShot = shotB.getToggleState(); }); };
-            knob ("ATTACK", 0.0005f, 1.0f, c.sampler.attack, [this] (float v) { sampler ([v] (SamplerParams& sp) { sp.attack = v; }); }, 0.05f);
-            knob ("RELEASE", 0.002f, 2.0f, c.sampler.release, [this] (float v) { sampler ([v] (SamplerParams& sp) { sp.release = v; }); }, 0.2f);
             knob ("PITCH", -24, 24, c.sampler.pitch, [this] (float v) { sampler ([v] (SamplerParams& sp) { sp.pitch = v; }); }, 0, 1, true);
             knob ("ROOT", 24, 96, (float) c.rootNote, [this] (float v) { st.edit ([&] (Project& p) { setRoot (p, (int) v); }, true); }, 0, 1);
         }
@@ -751,8 +750,13 @@ private:
             return;
         }
         st.selectChannel (c);
-        auto ed = std::make_unique<SoundEditor> (st, c);
         auto r = rowRect (c);
+        if (st.project.channels[(size_t) c].type == InstType::Sampler)
+        {
+            CallOutBox::launchAsynchronously (std::make_unique<SamplerEditor> (st, c), localAreaToGlobal (Rectangle<int> (114, r.getY(), nameW, r.getHeight())), nullptr);
+            return;
+        }
+        auto ed = std::make_unique<SoundEditor> (st, c);
         CallOutBox::launchAsynchronously (std::move (ed), localAreaToGlobal (Rectangle<int> (114, r.getY(), nameW, r.getHeight())), nullptr);
     }
 

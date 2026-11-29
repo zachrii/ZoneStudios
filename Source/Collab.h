@@ -191,8 +191,7 @@ private:
         e.setAttribute ("wave", s.wave); e.setAttribute ("a", s.attack); e.setAttribute ("d", s.decay); e.setAttribute ("s", s.sustain);
         e.setAttribute ("r", s.release); if (! automated (AutoTarget::SynthCutoff, i)) e.setAttribute ("cut", s.cutoff);
         e.setAttribute ("res", s.resonance); e.setAttribute ("det", s.detune); e.setAttribute ("oct", s.octave); e.setAttribute ("glide", s.glide);
-        e.setAttribute ("sa", c.sampler.attack); e.setAttribute ("sr", c.sampler.release); e.setAttribute ("sp", c.sampler.pitch);
-        e.setAttribute ("srev", c.sampler.reverse); e.setAttribute ("sone", c.sampler.oneShot);
+        c.sampler.writeLegacy (e);
         if (c.type == InstType::Plugin)
         {
             if (auto* pl = c.plugin.get())
@@ -738,8 +737,7 @@ private:
         s.sustain = (float) e.getDoubleAttribute ("s", 0.7); s.release = (float) e.getDoubleAttribute ("r", 0.25);
         if (e.hasAttribute ("cut")) s.cutoff = (float) e.getDoubleAttribute ("cut", 6000);
         s.resonance = (float) e.getDoubleAttribute ("res", 0.2); s.detune = (float) e.getDoubleAttribute ("det", 0.2); s.octave = e.getIntAttribute ("oct"); s.glide = (float) e.getDoubleAttribute ("glide", 0.06);
-        c.sampler.attack = (float) e.getDoubleAttribute ("sa", 0.001); c.sampler.release = (float) e.getDoubleAttribute ("sr", 0.05); c.sampler.pitch = (float) e.getDoubleAttribute ("sp");
-        c.sampler.reverse = e.getBoolAttribute ("srev"); c.sampler.oneShot = e.getBoolAttribute ("sone", true);
+        c.sampler.readLegacy (e);
         if (c.type == InstType::Plugin) applyInstrument (c, e, index);
         else { c.plugin = nullptr; c.missingPlugin = {}; }
         if (c.type == InstType::Sampler)

@@ -77,12 +77,163 @@ inline const std::vector<SynthPreset>& synthPresets()
     return v;
 }
 
+// DAHDSR envelope with curve shapes (used for volume, pitch and filter)
+struct EnvParams
+{
+    bool on = true;
+    float delay = 0, attack = 0.001f, hold = 0, decay = 0.3f, sustain = 1.0f, release = 0.05f;   // seconds / level 0..1
+    float amount = 1.0f;          // volume: depth 0..1   pitch: semitones (-48..48)   filter: octaves (-8..8)
+    float attackCurve = 0, decayCurve = 0, releaseCurve = 0;   // -1 (fast) .. 0 (linear) .. +1 (slow)
+    bool operator== (const EnvParams& o) const
+    {
+        return on == o.on && delay == o.delay && attack == o.attack && hold == o.hold && decay == o.decay && sustain == o.sustain && release == o.release
+            && amount == o.amount && attackCurve == o.attackCurve && decayCurve == o.decayCurve && releaseCurve == o.releaseCurve;
+    }
+    void write (XmlElement& e) const
+    {
+        e.setAttribute ("on", on); e.setAttribute ("dl", delay); e.setAttribute ("a", attack); e.setAttribute ("h", hold); e.setAttribute ("d", decay);
+        e.setAttribute ("s", sustain); e.setAttribute ("r", release); e.setAttribute ("amt", amount);
+        e.setAttribute ("ac", attackCurve); e.setAttribute ("dc", decayCurve); e.setAttribute ("rc", releaseCurve);
+    }
+    void read (const XmlElement& e)
+    {
+        on = e.getBoolAttribute ("on", on); delay = (float) e.getDoubleAttribute ("dl", delay); attack = (float) e.getDoubleAttribute ("a", attack);
+        hold = (float) e.getDoubleAttribute ("h", hold); decay = (float) e.getDoubleAttribute ("d", decay); sustain = (float) e.getDoubleAttribute ("s", sustain);
+        release = (float) e.getDoubleAttribute ("r", release); amount = (float) e.getDoubleAttribute ("amt", amount);
+        attackCurve = (float) e.getDoubleAttribute ("ac", attackCurve); decayCurve = (float) e.getDoubleAttribute ("dc", decayCurve); releaseCurve = (float) e.getDoubleAttribute ("rc", releaseCurve);
+    }
+};
+
+struct LfoParams
+{
+    enum Wave { Sine = 0, Triangle, Square, Saw, Random };
+    enum Dest { ToPitch = 0, ToFilter, ToVolume, ToPan };
+    bool on = false;
+    int wave = Sine;
+    float rate = 4.0f;            // Hz when not synced
+    int sync = 0;                 // 0 = free, otherwise an index into lfoDivisions()
+    float amount = 0.25f;         // pitch: semitones/12 (1 = an octave)  filter: octaves/4  volume / pan: 0..1
+    float delay = 0, fade = 0;    // seconds before it starts / to fade in
+    int dest = ToPitch;
+    bool retrigger = true;
+    void write (XmlElement& e) const
+    {
+        e.setAttribute ("on", on); e.setAttribute ("w", wave); e.setAttribute ("rate", rate); e.setAttribute ("sync", sync); e.setAttribute ("amt", amount);
+        e.setAttribute ("dl", delay); e.setAttribute ("fade", fade); e.setAttribute ("dest", dest); e.setAttribute ("rt", retrigger);
+    }
+    void read (const XmlElement& e)
+    {
+        on = e.getBoolAttribute ("on", on); wave = jlimit (0, 4, e.getIntAttribute ("w", wave)); rate = (float) e.getDoubleAttribute ("rate", rate);
+        sync = e.getIntAttribute ("sync", sync); amount = (float) e.getDoubleAttribute ("amt", amount); delay = (float) e.getDoubleAttribute ("dl", delay);
+        fade = (float) e.getDoubleAttribute ("fade", fade); dest = jlimit (0, 3, e.getIntAttribute ("dest", dest)); retrigger = e.getBoolAttribute ("rt", retrigger);
+    }
+};
+// tempo-synced LFO lengths in beats
+inline const std::vector<std::pair<String, double>>& lfoDivisions()
+{
+    static const std::vector<std::pair<String, double>> d {
+        { "Free", 0 }, { "4 bars", 16 }, { "2 bars", 8 }, { "1 bar", 4 }, { "1/2", 2 }, { "1/4", 1 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 },
+        { "1/4 T", 2.0 / 3.0 }, { "1/8 T", 1.0 / 3.0 }, { "1/16 T", 1.0 / 6.0 }, { "1/4 D", 1.5 }, { "1/8 D", 0.75 }, { "1/16 D", 0.375 } };
+    return d;
+}
+
+// the Zone Sampler (808s, one-shots, loops). Everything here changes the sound - nothing is cosmetic.
 struct SamplerParams
 {
-    float attack = 0.001f, release = 0.05f;
-    float pitch = 0;          // semitones
+    // kept from 2.1 (attack/release are the volume envelope's)
+    float pitch = 0;              // semitones
     bool reverse = false;
-    bool oneShot = true;      // ignore note-off
+    bool oneShot = true;          // play to the end, ignore note-off
+    // tuning / level
+    float fine = 0;               // cents
+    float gainDb = 0;
+    float width = 1.0f;           // 0 = mono, 1 = as recorded, 2 = extra wide
+    bool invert = false, swapLR = false;
+    // region + looping (fractions of the sample)
+    float start = 0, end = 1;
+    enum LoopMode { NoLoop = 0, LoopForward, LoopPingPong };
+    int loop = NoLoop;
+    float loopStart = 0, loopEnd = 1;
+    float crossfade = 0;          // 0..0.5 of the loop length
+    bool declick = true;          // tiny fades so starts/ends/cuts never click
+    // voices
+    enum VoiceMode { Poly = 0, Mono, Legato };
+    int voiceMode = Poly;
+    float glide = 0;              // seconds (mono / legato)
+    int maxVoices = 16;
+    bool cutItself = false;       // a new note cuts the previous one (classic 808)
+    int chokeGroup = 0;           // 0 = none; channels in the same group cut each other (open/closed hats)
+    float chokeFade = 0.004f;
+    // response
+    float velToVolume = 1.0f, velToFilter = 0, velToPitch = 0;   // 0..1, 0..1, semitones
+    float bendRange = 2;          // semitones
+    float keyTrack = 0;           // filter follows the note: 0..1
+    // filter
+    enum FilterType { FilterOff = 0, LowPass, HighPass, BandPass };
+    int filterType = FilterOff;
+    float cutoff = 18000, resonance = 0.1f;
+    EnvParams volEnv, pitchEnv, filterEnv;
+    LfoParams lfo;
+
+    SamplerParams()
+    {
+        volEnv.decay = 0.3f; volEnv.sustain = 1.0f;
+        pitchEnv.on = false; pitchEnv.attack = 0; pitchEnv.decay = 0.08f; pitchEnv.sustain = 0; pitchEnv.release = 0.05f; pitchEnv.amount = 12;
+        filterEnv.on = false; filterEnv.attack = 0.002f; filterEnv.decay = 0.25f; filterEnv.sustain = 0.3f; filterEnv.release = 0.2f; filterEnv.amount = 3;
+    }
+    // legacy names
+    float& attackRef() { return volEnv.attack; }
+    float& releaseRef() { return volEnv.release; }
+
+    void write (XmlElement& parent) const
+    {
+        auto* e = parent.createNewChildElement ("Sampler");
+        e->setAttribute ("v", 2);
+        e->setAttribute ("fine", fine); e->setAttribute ("gain", gainDb); e->setAttribute ("width", width); e->setAttribute ("inv", invert); e->setAttribute ("swap", swapLR);
+        e->setAttribute ("st", start); e->setAttribute ("en", end); e->setAttribute ("loop", loop); e->setAttribute ("ls", loopStart); e->setAttribute ("le", loopEnd);
+        e->setAttribute ("xf", crossfade); e->setAttribute ("dc", declick);
+        e->setAttribute ("vm", voiceMode); e->setAttribute ("gl", glide); e->setAttribute ("mv", maxVoices); e->setAttribute ("cut", cutItself);
+        e->setAttribute ("choke", chokeGroup); e->setAttribute ("cf", chokeFade);
+        e->setAttribute ("vvol", velToVolume); e->setAttribute ("vflt", velToFilter); e->setAttribute ("vpit", velToPitch);
+        e->setAttribute ("bend", bendRange); e->setAttribute ("kt", keyTrack);
+        e->setAttribute ("ft", filterType); e->setAttribute ("fc", cutoff); e->setAttribute ("fr", resonance);
+        volEnv.write (*e->createNewChildElement ("VolEnv")); pitchEnv.write (*e->createNewChildElement ("PitchEnv"));
+        filterEnv.write (*e->createNewChildElement ("FilterEnv")); lfo.write (*e->createNewChildElement ("Lfo"));
+    }
+    void read (const XmlElement& parent)
+    {
+        auto* e = parent.getChildByName ("Sampler");
+        if (e == nullptr) return;
+        fine = (float) e->getDoubleAttribute ("fine"); gainDb = (float) e->getDoubleAttribute ("gain"); width = (float) e->getDoubleAttribute ("width", 1);
+        invert = e->getBoolAttribute ("inv"); swapLR = e->getBoolAttribute ("swap");
+        start = jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("st")); end = jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("en", 1));
+        loop = jlimit (0, 2, e->getIntAttribute ("loop")); loopStart = jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("ls"));
+        loopEnd = jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("le", 1)); crossfade = jlimit (0.0f, 0.5f, (float) e->getDoubleAttribute ("xf"));
+        declick = e->getBoolAttribute ("dc", true);
+        voiceMode = jlimit (0, 2, e->getIntAttribute ("vm")); glide = (float) e->getDoubleAttribute ("gl"); maxVoices = jlimit (1, 64, e->getIntAttribute ("mv", 16));
+        cutItself = e->getBoolAttribute ("cut"); chokeGroup = jlimit (0, 16, e->getIntAttribute ("choke")); chokeFade = (float) e->getDoubleAttribute ("cf", 0.004);
+        velToVolume = (float) e->getDoubleAttribute ("vvol", 1); velToFilter = (float) e->getDoubleAttribute ("vflt"); velToPitch = (float) e->getDoubleAttribute ("vpit");
+        bendRange = (float) e->getDoubleAttribute ("bend", 2); keyTrack = (float) e->getDoubleAttribute ("kt");
+        filterType = jlimit (0, 3, e->getIntAttribute ("ft")); cutoff = (float) e->getDoubleAttribute ("fc", 18000); resonance = (float) e->getDoubleAttribute ("fr", 0.1);
+        if (auto* x = e->getChildByName ("VolEnv")) volEnv.read (*x);
+        if (auto* x = e->getChildByName ("PitchEnv")) pitchEnv.read (*x);
+        if (auto* x = e->getChildByName ("FilterEnv")) filterEnv.read (*x);
+        if (auto* x = e->getChildByName ("Lfo")) lfo.read (*x);
+    }
+    // the 2.1 attributes on a channel element (still written, so older versions open new projects)
+    void writeLegacy (XmlElement& e) const
+    {
+        e.setAttribute ("sa", volEnv.attack); e.setAttribute ("sr", volEnv.release); e.setAttribute ("sp", pitch);
+        e.setAttribute ("srev", reverse); e.setAttribute ("sone", oneShot);
+        write (e);
+    }
+    void readLegacy (const XmlElement& e)
+    {
+        *this = SamplerParams();
+        volEnv.attack = (float) e.getDoubleAttribute ("sa", 0.001); volEnv.release = (float) e.getDoubleAttribute ("sr", 0.05);
+        pitch = (float) e.getDoubleAttribute ("sp"); reverse = e.getBoolAttribute ("srev"); oneShot = e.getBoolAttribute ("sone", true);
+        read (e);
+    }
 };
 
 struct Channel
