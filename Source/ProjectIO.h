@@ -39,6 +39,8 @@ struct ProjectIO
             {
                 const String ix = c.plugin != nullptr ? AppState::instrumentXml (*c.plugin) : c.missingPlugin;
                 if (auto x = parseXML (ix)) e->addChildElement (x.release());
+                // settings that couldn't be applied on this computer travel with the project untouched
+                if (c.keptPlugin.isNotEmpty()) if (auto k = parseXML (c.keptPlugin)) { k->setTagName ("KeptInstrument"); e->addChildElement (k.release()); }
             }
         }
         auto* pats = root.createNewChildElement ("Patterns");
@@ -134,7 +136,14 @@ struct ProjectIO
             for (int s = 0; s < kSlotsPerTrack; ++s)
             {
                 auto* pl = mt->slots[(size_t) s].get();
-                if (pl == nullptr) continue;
+                if (pl == nullptr)
+                {
+                    // an effect that isn't installed / didn't start here: write back exactly what was loaded
+                    if (mt->missingSlot[(size_t) s].isNotEmpty()) if (auto x = parseXML (mt->missingSlot[(size_t) s])) { x->setAttribute ("slot", s); e->addChildElement (x.release()); }
+                    continue;
+                }
+                if (mt->keptSlot[(size_t) s].isNotEmpty())   // opened with defaults here; the original settings are kept too
+                    if (auto x = parseXML (mt->keptSlot[(size_t) s])) { x->setTagName ("KeptPlugin"); x->setAttribute ("slot", s); e->addChildElement (x.release()); }
                 auto* se = e->createNewChildElement ("Plugin");
                 se->setAttribute ("slot", s); se->setAttribute ("bypass", mt->bypass[(size_t) s]);
                 PluginDescription pd; pl->fillInPluginDescription (pd);
@@ -266,7 +275,10 @@ struct ProjectIO
                     c.sampler.readLegacy (*e);
                     c.solo = e->getBoolAttribute ("solo");
                     if (c.type == InstType::Plugin)
+                    {
                         if (auto* ins = e->getChildByName ("Instrument")) c.missingPlugin = ins->toString (XmlElement::TextFormat().singleLine().withoutHeader());   // loaded right after
+                        if (auto* kept = e->getChildByName ("KeptInstrument")) { XmlElement k (*kept); k.setTagName ("Instrument"); c.keptPlugin = k.toString (XmlElement::TextFormat().singleLine().withoutHeader()); }
+                    }
                     p.channels.push_back (c);
                 }
             if (auto* pats = xml->getChildByName ("Patterns"))
@@ -376,7 +388,18 @@ struct ProjectIO
                     PluginDescription d;
                     if (auto* de = pe->getFirstChildElement()) d.loadFromXml (*de);
                     MemoryBlock mb; mb.fromBase64Encoding (pe->getStringAttribute ("state"));
-                    if (loadPlugin) loadPlugin (t, pe->getIntAttribute ("slot"), d, mb, pe->getBoolAttribute ("bypass"));
+                    const int slot = pe->getIntAttribute ("slot");
+                    if (loadPlugin) loadPlugin (t, slot, d, mb, pe->getBoolAttribute ("bypass"));
+                    // otherwise it's queued: AppState::loadChannelPlugins() starts effects one at a time and keeps the
+                    // saved element until the plugin is running, so a missing effect is never dropped from the project
+                    else if (isPositiveAndBelow (slot, kSlotsPerTrack) && t < (int) st.project.mixer.size())
+                        st.project.mixer[(size_t) t]->missingSlot[(size_t) slot] = pe->toString (XmlElement::TextFormat().singleLine().withoutHeader());
+                }
+                for (auto* ke : e->getChildWithTagNameIterator ("KeptPlugin"))
+                {
+                    const int slot = ke->getIntAttribute ("slot");
+                    if (isPositiveAndBelow (slot, kSlotsPerTrack) && t < (int) st.project.mixer.size())
+                    { XmlElement k (*ke); k.setTagName ("Plugin"); st.project.mixer[(size_t) t]->keptSlot[(size_t) slot] = k.toString (XmlElement::TextFormat().singleLine().withoutHeader()); }
                 }
                 ++t;
             }

@@ -323,6 +323,10 @@ struct Channel
     // ... or, when it couldn't be loaded on this Mac, what it was (<PLUGIN> description + state) so it isn't lost
     String missingPlugin;
     String pluginError;            // why the plugin didn't start on this Mac (not saved)
+    String pluginNote;             // what happened when its settings were restored (not saved)
+    // the settings as originally saved, when they couldn't be applied here (e.g. saved with the AU, only the
+    // VST3 is installed and can't take them). Saved with the project so they're never lost.
+    String keptPlugin;
 };
 
 // a controller drawn over time inside a pattern (Piano Roll event lanes): mod wheel, pitch bend, expression, plugin parameter
@@ -485,6 +489,11 @@ struct MixerTrack
     Colour colour { 0 };
     std::array<std::unique_ptr<AudioPluginInstance>, kSlotsPerTrack> slots;
     std::array<bool, kSlotsPerTrack> bypass {};
+    // an effect that couldn't be loaded (not installed / didn't start / still loading): its saved <Plugin> element,
+    // kept so saving the project never loses it, and why it isn't running
+    std::array<String, kSlotsPerTrack> missingSlot;
+    std::array<String, kSlotsPerTrack> slotError;
+    std::array<String, kSlotsPerTrack> keptSlot;      // original settings that couldn't be applied here (kept, saved)
     std::array<float, kSlotsPerTrack> slotMix { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };     // wet/dry per effect
     std::array<std::atomic<float>, kSlotsPerTrack> slotCpu {};                // share of the audio budget each effect uses
     std::atomic<float> peakL { 0 }, peakR { 0 }, rms { 0 };

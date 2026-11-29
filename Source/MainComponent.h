@@ -1785,18 +1785,8 @@ private:
         if (! confirmSessionReplace ([this, f] { openFile (f); })) return;
         st.engine.stop();
         closePluginWindows();
-        const bool ok = ProjectIO::load (st, f, [this] (int t, int s, const PluginDescription& d, const MemoryBlock& state, bool bypass)
-        {
-            st.createPlugin (d, [this, t, s, state, bypass] (std::unique_ptr<AudioPluginInstance> inst, const String&)
-            {
-                if (inst == nullptr) { if (st.notify) st.notify ("A plugin in this project is missing on this Mac."); return; }
-                inst->setStateInformation (state.getData(), (int) state.getSize());
-                st.putPlugin (t, s, std::move (inst));
-                const ScopedLock sl (st.project.lock);
-                st.project.mixer[(size_t) t]->bypass[(size_t) s] = bypass;
-                st.dirty = false;
-            });
-        });
+        // instruments and mixer effects are restored afterwards by loadInstruments(), one at a time
+        const bool ok = ProjectIO::load (st, f, nullptr);
         if (! ok) { AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Couldn't open", "That file isn't a Zone Studios project."); return; }
         start.setVisible (false);
         st.engine.position = 0; st.engine.songMode = true;
@@ -1807,12 +1797,15 @@ private:
     }
     void loadInstruments()
     {
+        st.pluginLoadNotes.clear();
         st.loadChannelPlugins ([this] (const StringArray& missing)
         {
             StringArray notInstalled, failed;
             for (auto& m : missing) (m.contains ("didn't start") ? failed : notInstalled).add (m);
-            if (! notInstalled.isEmpty() && st.notify) st.notify ("Instruments not installed on this Mac: " + notInstalled.joinIntoString (", ") + ". Their channels stay in the project (silent) so nothing is lost.");
+            if (! notInstalled.isEmpty() && st.notify) st.notify ("Plugins not installed on this computer: " + notInstalled.joinIntoString (", ") + ". They stay in the project with all their settings, so nothing is lost.");
             if (! failed.isEmpty() && st.notify) st.notify (failed.joinIntoString ("\n"));
+            if (! st.pluginLoadNotes.isEmpty())
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Plugin settings", st.pluginLoadNotes.joinIntoString ("\n\n"));
         });
     }
 

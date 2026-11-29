@@ -464,6 +464,13 @@ private:
             b->index = i; b->used = mt.slots[(size_t) i] != nullptr; b->bypassed = mt.bypass[(size_t) i];
             b->label = b->used ? mt.slots[(size_t) i]->getName() : String();
             if (! b->used && st.slotPlaceholder) { auto ph = st.slotPlaceholder (t, i); if (ph.isNotEmpty()) b->label = ph + "  (collaborator's - not on this Mac)"; }
+            if (! b->used && mt.missingSlot[(size_t) i].isNotEmpty())
+            {
+                PluginDescription d; MemoryBlock s0; bool by = false;
+                AppState::parseEffectXml (mt.missingSlot[(size_t) i], d, s0, by);
+                const auto& why = mt.slotError[(size_t) i];
+                b->label = d.name + (why.isEmpty() ? "  (loading...)" : why == "not installed" ? "  (not installed - settings kept)" : "  (didn't start - click to retry)");
+            }
             b->info = b->used ? String ((int) std::round (mt.slotCpu[(size_t) i].load() * 100)) + "% cpu" + (mt.slotMix[(size_t) i] < 0.999f ? "  " + String ((int) (mt.slotMix[(size_t) i] * 100)) + "% wet" : String()) : String();
             b->setComponentID ("slot" + String (t) + "_" + String (i));
             setHelp (*b, "Effect slot: click to add an effect (EQ, reverb, ZoneTune...) or open the one that's here. Right-click for bypass / remove.");
@@ -531,6 +538,22 @@ private:
     {
         const int t = st.selectedMixer;
         if (st.project.mixer[(size_t) t]->slots[(size_t) slot] != nullptr) { openEditor (t, slot); return; }
+        if (st.project.mixer[(size_t) t]->missingSlot[(size_t) slot].isNotEmpty())
+        {
+            // an effect from the project that isn't running: try again (it keeps its saved settings)
+            st.project.mixer[(size_t) t]->slotError[(size_t) slot] = {};
+            if (st.notify) st.notify ("Starting the effect again...");
+            st.loadChannelPlugins ([this, t, slot] (const StringArray&)
+            {
+                const auto& mt = *st.project.mixer[(size_t) t];
+                if (mt.slots[(size_t) slot] == nullptr && st.notify)
+                    st.notify (mt.slotError[(size_t) slot] == "not installed" ? "That effect isn't installed on this computer. Its settings stay in the project. Right-click the slot > Remove to clear it."
+                                                                             : "That effect still didn't start: " + mt.slotError[(size_t) slot]);
+                refreshSide();
+            });
+            refreshSide();
+            return;
+        }
         PopupMenu m, zone, others;
         const String ph = st.slotPlaceholder ? st.slotPlaceholder (t, slot) : String();
         if (ph.isNotEmpty())
@@ -620,6 +643,16 @@ private:
     {
         const int t = st.selectedMixer;
         auto& mt = *st.project.mixer[(size_t) t];
+        if (mt.slots[(size_t) slot] == nullptr && mt.missingSlot[(size_t) slot].isNotEmpty())
+        {
+            PopupMenu m; m.addItem (1, "Try loading it again"); m.addItem (2, "Remove it (forgets its saved settings)");
+            m.showMenuAsync (PopupMenu::Options(), [this, t, slot] (int r)
+            {
+                if (r == 1) slotClicked (slot);
+                if (r == 2) { st.edit ([&] (Project& p) { auto& m2 = *p.mixer[(size_t) t]; m2.missingSlot[(size_t) slot] = {}; m2.slotError[(size_t) slot] = {}; m2.keptSlot[(size_t) slot] = {}; }); refreshSide(); }
+            });
+            return;
+        }
         if (mt.slots[(size_t) slot] == nullptr) { slotClicked (slot); return; }
         PopupMenu m;
         m.addItem (1, "Open");

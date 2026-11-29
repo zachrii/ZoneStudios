@@ -11,6 +11,7 @@
 // closest Zone Studios equivalent and listed in the import report.
 #pragma once
 #include "AppState.h"
+#include "PluginState.h"
 #include "Presets.h"
 
 namespace zs
@@ -240,6 +241,8 @@ inline bool convertState (const Wrapper& w, const PluginDescription& target, Mem
     out.reset();
     if (w.isVST3() && target.pluginFormatName == "VST3") return vst3StateToJuce (w.state, out);
     if (w.isAU() && target.pluginFormatName == "AudioUnit") return auStateToJuce (w.state, out);
+    // saved with the AU in FL, only the VST3 here: exact for plugins that keep VST3 states in their AU (Serum 2...)
+    if (w.isAU() && target.pluginFormatName == "VST3") { MemoryBlock au; return auStateToJuce (w.state, au) && pstate::auToVst3 (au, out); }
     return false;
 }
 

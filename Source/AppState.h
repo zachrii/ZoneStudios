@@ -2,6 +2,7 @@
 #pragma once
 #include "Model.h"
 #include "Engine.h"
+#include "PluginState.h"
 #include "Theme.h"
 #include "Packs.h"
 #include "Scanner.h"
@@ -232,20 +233,42 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         c.missingPlugin = instrumentXml (d, state);
         return c;
     }
-    static String instrumentXml (const PluginDescription& d, const MemoryBlock& state)
+    static String instrumentXml (const PluginDescription& d, const MemoryBlock& state, const String& preset = {})
     {
         XmlElement e ("Instrument");
         auto pd = d.createXml();
         pd->removeAttribute ("lastFileModTime"); pd->removeAttribute ("lastInfoUpdateTime");
         e.addChildElement (pd.release());
         e.setAttribute ("state", state.toBase64Encoding());
+        const String name = preset.isNotEmpty() ? preset : (pstate::isAU (d) ? pstate::auPresetName (state) : String());
+        if (name.isNotEmpty()) e.setAttribute ("preset", name);     // shown in reports; the full state above is what restores the sound
         return e.toString (XmlElement::TextFormat().singleLine().withoutHeader());
     }
     static String instrumentXml (AudioPluginInstance& p)
     {
         PluginDescription d; p.fillInPluginDescription (d);
         MemoryBlock mb; p.getStateInformation (mb);
-        return instrumentXml (d, mb);
+        return instrumentXml (d, mb, pstate::isAU (d) ? String() : pstate::presetName (p));
+    }
+    static String presetOf (const String& xml) { auto x = parseXML (xml); return x != nullptr ? x->getStringAttribute ("preset") : String(); }
+    // a mixer effect as saved in a project: <Plugin slot bypass state><PLUGIN .../></Plugin>
+    static String effectXml (const PluginDescription& d, const MemoryBlock& state, int slot, bool bypass)
+    {
+        XmlElement e ("Plugin");
+        e.setAttribute ("slot", slot); e.setAttribute ("bypass", bypass);
+        auto pd = d.createXml(); pd->removeAttribute ("lastFileModTime"); pd->removeAttribute ("lastInfoUpdateTime");
+        e.addChildElement (pd.release());
+        e.setAttribute ("state", state.toBase64Encoding());
+        return e.toString (XmlElement::TextFormat().singleLine().withoutHeader());
+    }
+    static bool parseEffectXml (const String& xml, PluginDescription& d, MemoryBlock& state, bool& bypass)
+    {
+        auto x = parseXML (xml);
+        auto* pd = x != nullptr ? x->getFirstChildElement() : nullptr;
+        if (pd == nullptr || ! d.loadFromXml (*pd)) return false;
+        state.reset(); state.fromBase64Encoding (x->getStringAttribute ("state"));
+        bypass = x->getBoolAttribute ("bypass");
+        return true;
     }
     static bool parseInstrumentXml (const String& xml, PluginDescription& d, MemoryBlock& state)
     {
@@ -287,13 +310,15 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     // plugins must be destroyed on the message thread, never inside a callback that might still use them
     void releaseLater (std::shared_ptr<AudioPluginInstance> p) { MessageManager::callAsync ([p] {}); }
 
-    struct PluginLoadRun { StringArray missing, done; };
+    struct PluginLoadRun { StringArray missing, done, doneFx; };
+    // what happened to plugin settings during the last load (format changes...) - shown in the load report
+    StringArray pluginLoadNotes;
     bool pluginLoadBusy = false, pluginLoadAgain = false;
     std::vector<std::function<void (const StringArray&)>> pluginLoadWaiters;
     std::shared_ptr<int> lifeToken = std::make_shared<int> (0);
     void finishPluginLoad (std::shared_ptr<PluginLoadRun> run)
     {
-        if (pluginLoadAgain) { pluginLoadAgain = false; run->done.clear(); loadNextChannelPlugin (run); return; }   // keep what's missing so far
+        if (pluginLoadAgain) { pluginLoadAgain = false; run->done.clear(); run->doneFx.clear(); loadNextChannelPlugin (run); return; }   // keep what's missing so far
         pluginLoadBusy = false;
         auto waiters = std::move (pluginLoadWaiters); pluginLoadWaiters.clear();
         for (auto& w : waiters) if (w) w (run->missing);
@@ -309,35 +334,105 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
             if (! parseInstrumentXml (key, want, state)) continue;
             if (! findPlugin (want, use)) { c.pluginError = "not installed"; run->missing.addIfNotAlreadyThere (want.name + (want.manufacturerName.isNotEmpty() ? " (" + want.manufacturerName + ")" : String())); continue; }
             c.pluginError = {};
-            startChannelPlugin (run, key, use, state, c.name, 0);
+            startChannelPlugin (run, key, want, use, state, c.name, 0);
             return;
         }
+        // then the mixer's effects, also one at a time
+        for (int t = 0; t < (int) project.mixer.size(); ++t)
+            for (int s = 0; s < kSlotsPerTrack; ++s)
+            {
+                auto& mt = *project.mixer[(size_t) t];
+                const String key = mt.missingSlot[(size_t) s];
+                if (key.isEmpty() || mt.slots[(size_t) s] != nullptr || run->doneFx.contains (String (t) + ":" + String (s))) continue;
+                run->doneFx.add (String (t) + ":" + String (s));
+                PluginDescription want, use; MemoryBlock state; bool bypass = false;
+                if (! parseEffectXml (key, want, state, bypass)) continue;
+                if (! findPlugin (want, use))
+                {
+                    mt.slotError[(size_t) s] = "not installed";
+                    run->missing.addIfNotAlreadyThere (want.name + (want.manufacturerName.isNotEmpty() ? " (" + want.manufacturerName + ")" : String()));
+                    continue;
+                }
+                mt.slotError[(size_t) s] = {};
+                startEffectPlugin (run, t, s, key, want, use, state, bypass, 0);
+                return;
+            }
         finishPluginLoad (run);
     }
-    void startChannelPlugin (std::shared_ptr<PluginLoadRun> run, const String& key, const PluginDescription& use, const MemoryBlock& state, const String& chanName, int attempt)
+    void startEffectPlugin (std::shared_ptr<PluginLoadRun> run, int t, int s, const String& key, const PluginDescription& want, const PluginDescription& use,
+                            const MemoryBlock& state, bool bypass, int attempt)
     {
         std::weak_ptr<int> alive = lifeToken;
-        auto cb = [this, alive, run, key, use, state, chanName, attempt] (std::unique_ptr<AudioPluginInstance> inst, const String& err)
+        auto cb = [this, alive, run, t, s, key, want, use, state, bypass, attempt] (std::unique_ptr<AudioPluginInstance> inst, const String& err)
+        {
+            if (alive.expired()) return;
+            if (inst == nullptr && attempt == 0)
+            {
+                Timer::callAfterDelay (400, [this, alive, run, t, s, key, want, use, state, bypass]
+                { if (! alive.expired()) startEffectPlugin (run, t, s, key, want, use, state, bypass, 1); });
+                return;
+            }
+            auto& mt = *project.mixer[(size_t) t];
+            if (inst != nullptr && mt.missingSlot[(size_t) s] == key && mt.slots[(size_t) s] == nullptr)
+            {
+                const auto res = pstate::apply (*inst, want, use, state);
+                if (res.note.isNotEmpty()) pluginLoadNotes.add (inst->getName() + " on " + mt.name + ": " + res.note);
+                std::unique_ptr<AudioPluginInstance> old;
+                {
+                    const ScopedLock sl (project.lock);
+                    mt.slots[(size_t) s] = std::move (inst);
+                    mt.bypass[(size_t) s] = bypass;
+                    // keep the original settings in the project if they couldn't be applied here
+                    if (res.how == pstate::Applied::Defaults) mt.keptSlot[(size_t) s] = key;
+                    mt.missingSlot[(size_t) s] = {};
+                    mt.slotError[(size_t) s] = {};
+                }
+                engine.recalcLatency();
+                ++changeCounter; sendChangeMessage();
+            }
+            else if (inst == nullptr)
+            {
+                const String why = err.trim().isNotEmpty() ? err.trim() : String ("the plugin returned nothing");
+                mt.slotError[(size_t) s] = why;
+                run->missing.addIfNotAlreadyThere (failedPluginText (want.name + " on " + mt.name, why));
+                sendChangeMessage();
+            }
+            loadNextChannelPlugin (run);
+        };
+        if (createPluginHook) createPluginHook (use, cb); else createPlugin (use, cb);
+    }
+    void startChannelPlugin (std::shared_ptr<PluginLoadRun> run, const String& key, const PluginDescription& want, const PluginDescription& use, const MemoryBlock& state, const String& chanName, int attempt)
+    {
+        std::weak_ptr<int> alive = lifeToken;
+        auto cb = [this, alive, run, key, want, use, state, chanName, attempt] (std::unique_ptr<AudioPluginInstance> inst, const String& err)
         {
             if (alive.expired()) return;
             if (inst == nullptr && attempt == 0)
             {
                 // the first start sometimes fails while the plugin's files are still loading: wait a moment, try again
-                Timer::callAfterDelay (400, [this, alive, run, key, use, state, chanName]
+                Timer::callAfterDelay (400, [this, alive, run, key, want, use, state, chanName]
                 {
-                    if (! alive.expired()) startChannelPlugin (run, key, use, state, chanName, 1);
+                    if (! alive.expired()) startChannelPlugin (run, key, want, use, state, chanName, 1);
                 });
                 return;
             }
             if (inst != nullptr)
             {
-                if (state.getSize() > 0) inst->setStateInformation (state.getData(), (int) state.getSize());
+                // the plugin was created and prepared; now its saved settings go in (same format only - see PluginState.h)
+                const auto res = pstate::apply (*inst, want, use, state);
+                const String note = res.note.isNotEmpty() ? chanName + ": " + res.note : String();
+                if (note.isNotEmpty()) pluginLoadNotes.add (note);
                 std::shared_ptr<AudioPluginInstance> shared (inst.release());
                 bool used = false;
                 {
                     const ScopedLock sl (project.lock);
                     for (auto& ch : project.channels)
-                        if (ch.type == InstType::Plugin && ch.plugin == nullptr && ch.missingPlugin == key) { ch.plugin = shared; ch.missingPlugin = {}; ch.pluginError = {}; used = true; break; }
+                        if (ch.type == InstType::Plugin && ch.plugin == nullptr && ch.missingPlugin == key)
+                        {
+                            ch.plugin = shared; ch.missingPlugin = {}; ch.pluginError = {}; ch.pluginNote = res.note;
+                            if (res.how == pstate::Applied::Defaults) ch.keptPlugin = key;
+                            used = true; break;
+                        }
                 }
                 if (used) { engine.rebuildInstruments(); ++changeCounter; sendChangeMessage(); }
                 else releaseLater (std::move (shared));
@@ -395,8 +490,10 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         if (! isPositiveAndBelow (track, kNumMixerTracks) || ! isPositiveAndBelow (slot, kSlotsPerTrack)) return;
         {
             const ScopedLock sl (project.lock);
-            std::swap (project.mixer[(size_t) track]->slots[(size_t) slot], p);
-            project.mixer[(size_t) track]->bypass[(size_t) slot] = false;
+            auto& mt = *project.mixer[(size_t) track];
+            std::swap (mt.slots[(size_t) slot], p);
+            mt.bypass[(size_t) slot] = false;
+            mt.missingSlot[(size_t) slot] = {}; mt.slotError[(size_t) slot] = {}; mt.keptSlot[(size_t) slot] = {};   // replaced by the user
         }
         engine.recalcLatency();
         if (p != nullptr && onPluginRemoving) onPluginRemoving (p.get());
@@ -407,7 +504,8 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     }
     int firstEmptySlot (int track) const
     {
-        for (int s = 0; s < kSlotsPerTrack; ++s) if (project.mixer[(size_t) track]->slots[(size_t) s] == nullptr) return s;
+        for (int s = 0; s < kSlotsPerTrack; ++s)
+            if (project.mixer[(size_t) track]->slots[(size_t) s] == nullptr && project.mixer[(size_t) track]->missingSlot[(size_t) s].isEmpty()) return s;
         return -1;
     }
 

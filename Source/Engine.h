@@ -133,6 +133,18 @@ public:
         p.setPlayHead (this);
         p.prepareToPlay (sampleRate, blockSize);
     }
+    // re-preparing a plugin that is already running (audio device restarted, sample rate changed, exporting) must
+    // never change its sound: some plugins reset parts of their state when they're re-initialised, so the state is
+    // read before and put back if the plugin changed it
+    void reprepareKeepingState (AudioPluginInstance& p)
+    {
+        MemoryBlock before; p.getStateInformation (before);
+        preparePlugin (p);
+        if (before.getSize() == 0) return;
+        MemoryBlock after; p.getStateInformation (after);
+        if (after != before) { p.setStateInformation (before.getData(), (int) before.getSize()); ++statesKeptOnPrepare; }
+    }
+    int statesKeptOnPrepare = 0;       // how often that happened (tests / diagnostics)
     void recalcLatency() { const ScopedLock sl (project.lock); recalcLatencyLocked(); }
 
     // ---- recording (message thread polls)
@@ -345,8 +357,8 @@ private:
         dryBuf.setSize (2, maxBlock);
         order.reserve (kNumMixerTracks + 1);
         for (auto& mt : project.mixer)
-            for (auto& s : mt->slots) if (s) preparePlugin (*s);
-        for (auto& c : project.channels) if (c.plugin) preparePlugin (*c.plugin);
+            for (auto& s : mt->slots) if (s) reprepareKeepingState (*s);
+        for (auto& c : project.channels) if (c.plugin) reprepareKeepingState (*c.plugin);
         recalcLatencyLocked();
         clickPhase = 0; clickLeft = 0;
         logger.setSize (2, (int) (sampleRate * 60.0)); logger.clear(); loggerTotal = 0;
