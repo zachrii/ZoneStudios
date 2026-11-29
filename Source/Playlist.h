@@ -196,9 +196,22 @@ public:
             auto& tr = st.project.tracks[(size_t) t];
             const Colour c = tr.colour.getARGB() != 0 ? tr.colour : trackAutoColour (t);
             auto rf = row.toFloat();
-            g.setColour (t == hoverHeader ? tok::surface3 : tok::surface2); g.fillRoundedRectangle (rf, tok::radiusSm);
-            g.setColour (tok::border); g.drawRoundedRectangle (rf.reduced (0.5f), tok::radiusSm, 1);
-            g.setColour (c); g.fillRoundedRectangle (rf.getX() + 1, rf.getY() + 4, 3.0f, rf.getHeight() - 8, 1.5f);
+            if (tok::anaconda)
+            {
+                ColourGradient gr (c.withMultipliedBrightness (t == hoverHeader ? 0.75f : 0.55f), rf.getX(), rf.getY(), Colour (0xff160406), rf.getRight(), rf.getBottom(), false);
+                g.setGradientFill (gr); g.fillRoundedRectangle (rf, 4);
+                g.saveState(); Path rp; rp.addRoundedRectangle (rf, 4); g.reduceClipRegion (rp);
+                g.setTiledImageFill (art::tile (1), 0, 0, 0.35f); g.fillRect (rf);
+                g.restoreState();
+                g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (rf, 4, 1);
+                g.setColour (c.brighter (0.4f)); g.fillRect (rf.getX() + 1, rf.getY() + 3, 3.0f, rf.getHeight() - 6);
+            }
+            else
+            {
+                g.setColour (t == hoverHeader ? tok::surface3 : tok::surface2); g.fillRoundedRectangle (rf, tok::radiusSm);
+                g.setColour (tok::border); g.drawRoundedRectangle (rf.reduced (0.5f), tok::radiusSm, 1);
+                g.setColour (c); g.fillRoundedRectangle (rf.getX() + 1, rf.getY() + 4, 3.0f, rf.getHeight() - 8, 1.5f);
+            }
             // name
             g.setColour (tr.mute ? col::dim : col::text);
             fastText (g, tr.name, row.reduced (10, 0).withTrimmedRight (30), std::round (jmin (14.0f, rf.getHeight() * 0.36f) * 2) / 2, true, Justification::topLeft);
@@ -220,7 +233,8 @@ public:
     {
         const auto r = clipRect (c);
         if (r.getRight() < headerW || r.getX() > getWidth() || r.getBottom() < toolH + rulerH || r.getY() > getHeight()) return;
-        Colour base = c.colour.getARGB() != 0 ? c.colour : (c.kind == Clip::AudioClip ? Colour (0xff3fb5c4) : (c.kind == Clip::AutomationClip ? Colour (0xff9d7bff) : Colour (0xffe5484d)));
+        Colour base = c.colour.getARGB() != 0 ? c.colour : (tok::anaconda ? (c.kind == Clip::AudioClip ? Colour (0xffc0302a) : (c.kind == Clip::AutomationClip ? Colour (0xff9a1830) : Colour (0xffb3122b)))
+                                                               : (c.kind == Clip::AudioClip ? Colour (0xff3fb5c4) : (c.kind == Clip::AutomationClip ? Colour (0xff9d7bff) : Colour (0xffe5484d))));
         if (c.kind == Clip::PatternClip && isPositiveAndBelow (c.pattern, (int) st.project.patterns.size()) && c.colour.getARGB() == 0) base = st.project.patterns[(size_t) c.pattern].colour;
         const float alpha = c.muted ? 0.35f : 1.0f;
         auto body = r;
@@ -435,7 +449,8 @@ public:
     double snappedDown (double s) const { const double q = snapStep(); return q > 0 ? std::floor (s / q) * q : s; }
     static Colour trackAutoColour (int t)
     {
-        return col::channelColour (t);
+        static const Colour snake[] = { Colour (0xffd0142f), Colour (0xff9e1020), Colour (0xffb8202e), Colour (0xff7a0c18), Colour (0xffc43a2a) };
+        return tok::anaconda ? snake[t % 5] : col::channelColour (t);
     }
     String clipName (const Clip& c) const
     {

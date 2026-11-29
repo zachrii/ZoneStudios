@@ -248,9 +248,19 @@ public:
             g.setColour (col::dim); g.setFont (zfont (11.0f, true)); g.drawText (ch.mixerTrack > 0 ? String (ch.mixerTrack) : "M", ins.toNearestInt(), Justification::centred);
             // name button
             auto nm = Rectangle<float> ((float) row.getX() + 114, row.getY() + 4.0f, nameW - 6.0f, row.getHeight() - 8.0f);
-            g.setColour (c == armed ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (nm, tok::radiusSm);
-            g.setColour (ch.colour); g.fillRoundedRectangle (nm.getX() + 1, nm.getY() + 3, 3.0f, nm.getHeight() - 6, 1.5f);
-            g.setColour (c == armed ? col::accent : tok::border); g.drawRoundedRectangle (nm.reduced (0.5f), tok::radiusSm, c == armed ? 1.5f : 1.0f);
+            if (tok::anaconda)
+            {
+                ColourGradient ng (ch.colour.withMultipliedBrightness (c == armed ? 0.9f : 0.55f), nm.getX(), nm.getY(), Colour (0xff1a0507), nm.getRight(), nm.getBottom(), false);
+                g.setGradientFill (ng); g.fillRoundedRectangle (nm, 4);
+                g.saveState(); Path np; np.addRoundedRectangle (nm, 4); g.reduceClipRegion (np); g.setTiledImageFill (art::tile (2), 0, 0, 0.3f); g.fillRect (nm); g.restoreState();
+                g.setColour (c == armed ? col::accent : Colours::black.withAlpha (0.7f)); g.drawRoundedRectangle (nm, 4, c == armed ? 1.6f : 1.0f);
+            }
+            else
+            {
+                g.setColour (c == armed ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (nm, tok::radiusSm);
+                g.setColour (ch.colour); g.fillRoundedRectangle (nm.getX() + 1, nm.getY() + 3, 3.0f, nm.getHeight() - 6, 1.5f);
+                g.setColour (c == armed ? col::accent : tok::border); g.drawRoundedRectangle (nm.reduced (0.5f), tok::radiusSm, c == armed ? 1.5f : 1.0f);
+            }
             const bool dead = ch.type == InstType::Plugin && ch.plugin == nullptr;
             g.setColour (dead ? col::dim : col::text); g.setFont (zfont (12.5f, true));
             g.drawText (ch.name, nm.reduced (8, 0).withTrimmedRight (dead ? 14 : 0).toNearestInt(), Justification::centredLeft, true);

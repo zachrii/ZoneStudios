@@ -4,7 +4,7 @@
                     bpm="90.0" key="0" scale="1">
   <Channels>
     <Channel name="Warm Pad" type="1" drum="0" preset="6" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="1" root="60" colour="ffe5484d" wave="3"
+             pan="0.0" mute="0" mixer="1" root="60" colour="ffff1f3d" wave="3"
              a="0.6000000238418579" d="0.800000011920929" s="0.800000011920929"
              r="1.200000047683716" cut="2200.0" res="0.1000000014901161" det="0.25"
              oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
@@ -25,7 +25,7 @@
       </Sampler>
     </Channel>
     <Channel name="FM E-Piano" type="1" drum="0" preset="16" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="2" root="60" colour="fff0883e" wave="5"
+             pan="0.0" mute="0" mixer="2" root="60" colour="ffff7a2e" wave="5"
              a="0.002000000094994903" d="1.200000047683716" s="0.300000011920929"
              r="0.6000000238418579" cut="12000.0" res="0.0" det="0.0" oct="0"
              glide="0.05999999865889549" fmr="1.0" fmi="2.200000047683716"
@@ -72,7 +72,7 @@
   <Clips/>
   <Tracks>
     <T name="Beat" colour="0" mute="0" height="1.0" insert="1" solo="0"/>
-    <T name="Vocals" colour="-1082820" mute="0" height="1.0" insert="2"
+    <T name="Vocals" colour="-34258" mute="0" height="1.0" insert="2"
        solo="0"/>
     <T name="Track 3" colour="0" mute="0" height="1.0" insert="3" solo="0"/>
     <T name="Track 4" colour="0" mute="0" height="1.0" insert="4" solo="0"/>

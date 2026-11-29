@@ -4,7 +4,7 @@
                     key="4" scale="2">
   <Channels>
     <Channel name="Kick" type="0" drum="0" preset="0" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="3" root="60" colour="ffe5484d" wave="0"
+             pan="0.0" mute="0" mixer="3" root="60" colour="ffff1f3d" wave="0"
              a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
              cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
              oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
@@ -25,7 +25,7 @@
       </Sampler>
     </Channel>
     <Channel name="Clap" type="0" drum="2" preset="0" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="4" root="60" colour="fff0883e" wave="0"
+             pan="0.0" mute="0" mixer="4" root="60" colour="ffff7a2e" wave="0"
              a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
              cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
              oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
@@ -46,7 +46,7 @@
       </Sampler>
     </Channel>
     <Channel name="Hi-Hat" type="0" drum="3" preset="0" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="5" root="60" colour="ffe8b43a" wave="0"
+             pan="0.0" mute="0" mixer="5" root="60" colour="ffd8a24a" wave="0"
              a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
              cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
              oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
@@ -67,7 +67,7 @@
       </Sampler>
     </Channel>
     <Channel name="808" type="0" drum="5" preset="0" sample="" volume="0.8999999761581421"
-             pan="0.0" mute="0" mixer="6" root="36" colour="ff4cc38a" wave="0"
+             pan="0.0" mute="0" mixer="6" root="36" colour="ffb83cff" wave="0"
              a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
              cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
              oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
@@ -88,7 +88,7 @@
       </Sampler>
     </Channel>
     <Channel name="Crypt Pad" type="1" drum="0" preset="7" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="7" root="60" colour="ff3fb5c4" wave="3"
+             pan="0.0" mute="0" mixer="7" root="60" colour="ff3cc7ff" wave="3"
              a="1.200000047683716" d="1.0" s="0.8999999761581421" r="2.0"
              cut="1400.0" res="0.300000011920929" det="0.449999988079071"
              oct="-1" glide="0.05999999865889549" sa="0.001000000047497451"
@@ -216,7 +216,7 @@
   </Clips>
   <Tracks>
     <T name="Beat" colour="0" mute="0" height="1.0" insert="1" solo="0"/>
-    <T name="Vocals" colour="-1082820" mute="0" height="1.0" insert="2"
+    <T name="Vocals" colour="-34258" mute="0" height="1.0" insert="2"
        solo="0"/>
     <T name="Track 3" colour="0" mute="0" height="1.0" insert="3" solo="0"/>
     <T name="Track 4" colour="0" mute="0" height="1.0" insert="4" solo="0"/>

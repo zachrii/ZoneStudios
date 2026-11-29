@@ -26,7 +26,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     // settings
     int recordBits = 24, countInBars = 0, theme = 0;
     float metroVol = 1.0f, uiScale = 1.0f;
-    bool smoothScroll = true, windowAnimations = true, reduceMotion = false, projectLayouts = true;
+    bool smoothScroll = true, anacondaLook = true, windowAnimations = true, reduceMotion = false, projectLayouts = true;
     String bgImage;
     StringArray recentFiles, favorites, kitFolders, recentSounds;
     std::unique_ptr<XmlElement> layouts { new XmlElement ("Layouts") };
@@ -83,6 +83,8 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
             for (auto* r : x->getChildWithTagNameIterator ("Kit")) kitFolders.add (r->getStringAttribute ("path"));
             for (auto* r : x->getChildWithTagNameIterator ("RecentSound")) recentSounds.add (r->getStringAttribute ("path"));
             if (auto* l = x->getChildByName ("Layouts")) layouts = std::make_unique<XmlElement> (*l);
+            anacondaLook = x->getBoolAttribute ("anaconda", true);
+            tok::applyLook (anacondaLook);
             col::applyTheme (theme);
             engine.metroVolume = metroVol;
         }
@@ -91,7 +93,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     {
         XmlElement x ("ZoneStudiosSettings");
         x.setAttribute ("recordBits", recordBits);
-        x.setAttribute ("countIn", countInBars); x.setAttribute ("theme", theme); x.setAttribute ("metroVol", metroVol);
+        x.setAttribute ("countIn", countInBars); x.setAttribute ("theme", theme); x.setAttribute ("anaconda", anacondaLook); x.setAttribute ("metroVol", metroVol);
         x.setAttribute ("uiScale", uiScale); x.setAttribute ("bgImage", bgImage); x.setAttribute ("smooth", smoothScroll); x.setAttribute ("winAnim", windowAnimations); x.setAttribute ("reduceMotion", reduceMotion); x.setAttribute ("projectLayouts", projectLayouts);
         x.setAttribute ("collabServer", collabServer); x.setAttribute ("collabName", collabName);
         for (auto& r : recentFiles) x.createNewChildElement ("Recent")->setAttribute ("path", r);

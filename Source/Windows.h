@@ -109,7 +109,13 @@ public:
         g.setColour (tok::surface1); g.fillRect (r);
         auto bar = r.removeFromTop ((float) titleH);
         const bool front = isFrontPanel();
-        g.setColour (front ? tok::surface3 : tok::surface2); g.fillRect (bar);
+        if (tok::anaconda)
+        {
+            ColourGradient gr (front ? Colour (0xff4a0a14) : Colour (0xff3a0810), 0, 0, Colour (0xff160406), 0, (float) titleH, false);
+            g.setGradientFill (gr); g.fillRect (bar);
+            g.saveState(); g.reduceClipRegion (bar.toNearestInt()); g.setTiledImageFill (art::tile (2), 0, 0, 0.18f); g.fillRect (bar); g.restoreState();
+        }
+        else { g.setColour (front ? tok::surface3 : tok::surface2); g.fillRect (bar); }
         g.setColour (front ? tok::accent : tok::border); g.fillRect (bar.removeFromBottom (1.0f).withTrimmedLeft (isDocked() ? 0.0f : 0.0f));
         auto ic = bar.removeFromLeft ((float) titleH).reduced (6);
         art::drawIcon (g, icon, ic, front ? tok::accent : tok::textMuted);

@@ -4,7 +4,7 @@
                     bpm="140.0" key="1" scale="1">
   <Channels>
     <Channel name="Kick" type="0" drum="0" preset="0" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="1" root="60" colour="ffe5484d" wave="0"
+             pan="0.0" mute="0" mixer="1" root="60" colour="ffff1f3d" wave="0"
              a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
              cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
              oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
@@ -26,7 +26,7 @@
     </Channel>
     <Channel name="808" type="2" drum="0" preset="0" sample="/home/claude/zonestudios/website/src/practice/Samples/ZS Scale 808 (C1).wav"
              volume="0.800000011920929" pan="0.0" mute="0" mixer="2" root="36"
-             colour="fff0883e" wave="0" a="0.004999999888241291" d="0.25"
+             colour="ffff7a2e" wave="0" a="0.004999999888241291" d="0.25"
              s="0.699999988079071" r="0.25" cut="6000.0" res="0.2000000029802322"
              det="0.2000000029802322" oct="0" glide="0.05999999865889549"
              sa="0.001000000047497451" sr="0.05999999865889549" sp="0.0" srev="0"
@@ -63,7 +63,7 @@
   <Clips/>
   <Tracks>
     <T name="Beat" colour="0" mute="0" height="1.0" insert="1" solo="0"/>
-    <T name="Vocals" colour="-1082820" mute="0" height="1.0" insert="2"
+    <T name="Vocals" colour="-34258" mute="0" height="1.0" insert="2"
        solo="0"/>
     <T name="Track 3" colour="0" mute="0" height="1.0" insert="3" solo="0"/>
     <T name="Track 4" colour="0" mute="0" height="1.0" insert="4" solo="0"/>

@@ -17,6 +17,8 @@ int main()
     auto home = File ("/tmp/zs_home_tok"); home.deleteRecursively(); home.createDirectory();
     setenv ("HOME", home.getFullPathName().toRawUTF8(), 1);
     ScopedJuceInitialiser_GUI init;
+    check (tok::anaconda && tok::surface1.getRed() > tok::surface1.getBlue(), "Anaconda (red snake look) is the default");
+    col::applyLook (false);
     // ---- contrast (WCAG 2.1: 4.5 body text, 3.0 large text / UI parts)
     for (auto bg : { tok::surface0, tok::surface1, tok::surface2, tok::surface3 })
     {
@@ -31,6 +33,10 @@ int main()
         check (contrast (tok::onAccent(), col::accent) >= 4.0, String (col::themes()[(size_t) i].name) + ": text on accent buttons " + String (contrast (tok::onAccent(), col::accent), 1) + ":1");
     }
     col::applyTheme (0);
+    // ---- Anaconda text is readable too
+    col::applyLook (true);
+    for (auto bg : { tok::surface0, tok::surface1, tok::surface2 }) check (contrast (tok::text, bg) >= 7.0 && contrast (tok::textMuted, bg) >= 4.5, "Anaconda text contrast on " + bg.toDisplayString (false));
+    col::applyLook (false);
     // ---- surfaces step up evenly and are neutral (no red tint like 2.x)
     const Colour s[] = { tok::surface0, tok::surface1, tok::surface2, tok::surface3, tok::surface4 };
     bool rising = true, neutral = true;
@@ -41,6 +47,7 @@ int main()
     {
         auto mc = std::make_unique<MainComponent>();
         mc->setSize (1600, 1000); MessageManager::getInstance()->runDispatchLoopUntil (300);
+        mc->setLook (false);
         mc->start.setVisible (false);
         mc->rackPanel.showAt (mc->defaultRect (0)); mc->mixerPanel.showAt (mc->defaultRect (2));
         MessageManager::getInstance()->runDispatchLoopUntil (200);
@@ -69,6 +76,21 @@ int main()
         check (mc->pianoPanel.isVisible() && mc->pianoPanel.getAlpha() == 1.0f, "with reduced motion, windows appear instantly");
         tok::reducedMotion = false;
         PNGImageFormat().writeImageToStream (img, *File ("/tmp/zs_ui_check.png").createOutputStream());
+        // ---- switch to Anaconda from the menu: red textures, logo and eye come back
+        mc->menuItemSelected (1760, 0); MessageManager::getInstance()->runDispatchLoopUntil (200);
+        auto a = mc->createComponentSnapshot (mc->getLocalBounds(), true, 1.0f);
+        int redA = 0, nA = 0;
+        for (int y = 0; y < a.getHeight(); y += 4) for (int x = 0; x < a.getWidth(); x += 4) { auto p = a.getPixelAt (x, y); ++nA; if (p.getRed() > p.getGreen() + 6 && p.getRed() > p.getBlue() + 6) ++redA; }
+        check (mc->st.anacondaLook && (double) redA / nA > 0.5, "Anaconda look from the menu: the screen turns red-tinted (" + String (100.0 * redA / nA, 0) + "% red pixels)");
+        // the eye sits in the top-right of the top bar
+        int eyeRed = 0; for (int y = 10; y < 50; ++y) for (int x = 1600 - 120; x < 1600 - 20; ++x) { auto p = a.getPixelAt (x, y); if (p.getRed() > 150) ++eyeRed; }
+        check (eyeRed > 300, "the serpent eye is drawn top right (" + String (eyeRed) + " bright pixels)");
+        int logoRed = 0; for (int y = 8; y < 50; ++y) for (int x = 62; x < 290; ++x) { auto p = a.getPixelAt (x, y); if (p.getRed() > 150 && p.getGreen() < 90) ++logoRed; }
+        check (logoRed > 500, "the red ZONE STUDIOS logo is back (" + String (logoRed) + " px)");
+        PNGImageFormat().writeImageToStream (a, *File ("/tmp/zs_ui_anaconda.png").createOutputStream());
+        mc->setLook (false);
+        check (! tok::anaconda && tok::surface1 == Colour (0xff15171a), "and back to Studio");
+        mc->setLook (true);
     }
     std::printf (fails ? "\n%d FAILED\n" : "\nALL PASS\n", fails);
     return fails;

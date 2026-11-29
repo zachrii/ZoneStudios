@@ -56,6 +56,23 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
+        if (tok::anaconda)
+        {
+            g.setColour (tok::surface0); g.fillRect (r);
+            art::drawSerpent (g, { { r.getX() - 30, r.getBottom() - 40 }, { r.getCentreX(), r.getBottom() - 160 }, { r.getRight() - 20, r.getBottom() - 70 }, { r.getCentreX() + 10, r.getBottom() - 10 } },
+                              r.getWidth() * 0.28f, 0.22f, true);
+            auto head = getLocalBounds().removeFromTop (28);
+            ColourGradient gr (Colour (0xff2e070c), 0, 0, Colour (0xff120305), 0, 28, false);
+            g.setGradientFill (gr); g.fillRect (head);
+            art::drawIcon (g, art::Browser, head.removeFromLeft (28).toFloat().reduced (3), col::accent);
+            g.setColour (col::text); g.setFont (zfont (13.0f, true));
+            g.drawText ("Browser", head, Justification::centredLeft);
+            auto foot = getLocalBounds().removeFromBottom (70).reduced (14, 8);
+            art::drawLogo (g, foot.removeFromTop (34).toFloat(), true);
+            g.setColour (col::dim); g.setFont (zfont (9.5f)); g.drawText ("S O U N D   B U I L T   D I F F E R E N T", foot, Justification::centredLeft);
+            g.setColour (tok::border); g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
+            return;
+        }
         g.setColour (tok::surface1); g.fillRect (r);
         auto head = getLocalBounds().removeFromTop (28);
         g.setColour (tok::surface2); g.fillRect (head);

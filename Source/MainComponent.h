@@ -36,7 +36,7 @@ struct TempoDisplay : public Component
         auto r = getLocalBounds().toFloat();
         g.setColour (tok::surface0); g.fillRoundedRectangle (r, 4);
         g.setColour (tok::border); g.drawRoundedRectangle (r.reduced (0.5f), 4, 1);
-        g.setColour (tok::text); g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 17.0f, Font::bold)));
+        g.setColour (tok::anaconda ? Colour (0xffff3a3a) : tok::text); g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 17.0f, Font::bold)));
         g.drawText (String (st.project.bpm, 3), r.toNearestInt().withTrimmedRight (6), Justification::centredRight);
         g.setColour (col::dim); g.setFont (zfont (9.0f, true)); g.drawText ("BPM", r.toNearestInt().withTrimmedLeft (5), Justification::centredLeft);
     }
@@ -267,15 +267,32 @@ public:
     }
     void paint (Graphics& g) override
     {
-        g.fillAll (Colours::black.withAlpha (0.72f));
         auto card = cardRect();
+        if (tok::anaconda)
+        {
+            g.fillAll (Colours::black.withAlpha (0.85f));
+            g.setColour (tok::surface1); g.fillRoundedRectangle (card.toFloat(), 14.0f);
+            g.saveState(); g.reduceClipRegion (card); art::paintBackdrop (g, card.toFloat(), 1.2f); g.restoreState();
+            g.setColour (col::accent); g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 14.0f, 2.0f);
+            auto r = card.reduced (36, 22);
+            art::drawEmblem (g, r.removeFromTop (70).removeFromLeft (70).toFloat());
+            art::drawLogo (g, Rectangle<float> ((float) card.getX() + 116, (float) card.getY() + 26, 420, 60));
+            art::drawEye (g, Rectangle<float> ((float) card.getRight() - 150, (float) card.getY() + 30, 110, 46));
+            paintStartText (g, card);
+            return;
+        }
+        g.fillAll (Colours::black.withAlpha (0.72f));
         tok::popupShadow().drawForRectangle (g, card);
         g.setColour (tok::surface1); g.fillRoundedRectangle (card.toFloat(), tok::radiusLg);
         g.setColour (tok::border); g.drawRoundedRectangle (card.toFloat().reduced (0.5f), tok::radiusLg, 1.0f);
         auto r = card.reduced (36, 22);
         art::drawEmblem (g, r.removeFromTop (70).removeFromLeft (54).withSizeKeepingCentre (44, 44).toFloat());
         art::drawLogo (g, Rectangle<float> ((float) card.getX() + 100, (float) card.getY() + 30, 420, 56));
-        g.setColour (tok::textMuted); g.setFont (tok::font (14.0f));
+        paintStartText (g, card);
+    }
+    void paintStartText (Graphics& g, Rectangle<int> card)
+    {
+        g.setColour (tok::anaconda ? col::bone : tok::textMuted); g.setFont (tok::font (14.0f));
         g.drawText ("Make your first beat in minutes. Pick a starting point:", card.getX() + 36, card.getY() + 100, 600, 22, Justification::centredLeft);
         for (int i = 0; i < buttons.size(); ++i)
         {
@@ -533,6 +550,7 @@ public:
     void paint (Graphics& g) override
     {
         // top bar with scale texture
+        if (tok::anaconda) { paintAnacondaBars (g); return; }
         auto top = getLocalBounds().removeFromTop (topH).toFloat();
         g.setColour (tok::surface2); g.fillRect (top);
         g.setColour (tok::surface1); g.fillRect (top.withTrimmedTop ((float) rowH));
@@ -569,8 +587,9 @@ public:
     {
         auto r = getLocalBounds();
         auto top = r.removeFromTop (topH);
-        auto row1 = top.removeFromTop (rowH).withTrimmedLeft (236).withTrimmedRight (16);
-        menuBar.setBounds (row1.removeFromLeft (420).reduced (0, 6));
+        auto row1 = top.removeFromTop (rowH).withTrimmedLeft (tok::anaconda ? 296 : 236).withTrimmedRight (tok::anaconda ? 130 : 16);
+        int menuW = 4; for (auto& n : getMenuBarNames()) menuW += laf.getMenuBarItemWidth (menuBar, 0, n);   // fits every menu (the snake look uses wider caps)
+        menuBar.setBounds (row1.removeFromLeft (menuW).reduced (0, 6));
         row1.removeFromLeft (8);
         patSong.setBounds (row1.removeFromLeft (44).reduced (0, 3));
         row1.removeFromLeft (6);
@@ -734,6 +753,10 @@ public:
             m.addSubMenu ("Metronome volume", mv);
             m.addSeparator();
             PopupMenu th; for (int i = 0; i < (int) col::themes().size(); ++i) th.addItem (1000 + i, col::themes()[(size_t) i].name, true, st.theme == i);
+            PopupMenu lk;
+            lk.addItem (1760, "Anaconda (snake textures, red)", true, st.anacondaLook);
+            lk.addItem (1761, "Studio (clean charcoal)", true, ! st.anacondaLook);
+            m.addSubMenu ("Look", lk);
             m.addSubMenu ("Colour theme", th);
             PopupMenu sc; for (int v : { 75, 85, 100, 115, 125, 150 }) sc.addItem (1100 + v, String (v) + "%", true, std::abs (st.uiScale * 100 - v) < 1);
             m.addSubMenu ("Interface size", sc);
@@ -881,6 +904,7 @@ public:
             case 1745: for (auto* p : workspace.wm.all()) if (p->isMinimised()) p->restore(); break;
             case 1750: st.windowAnimations = ! st.windowAnimations; WindowMotion::enabled = st.windowAnimations; st.saveSettings(); break;
             case 1751: st.reduceMotion = ! st.reduceMotion; tok::reducedMotion = st.reduceMotion; Glide::enabled = st.smoothScroll && ! st.reduceMotion; st.saveSettings(); break;
+            case 1760: case 1761: setLook (id == 1760); break;
             case 1752: st.projectLayouts = ! st.projectLayouts; st.saveSettings(); break;
             case 47: mixer.openScanner(); break;
             case 48: mixer.findZoneTune ([this] { if (st.notify) st.notify ("ZoneTune found - it's in every mixer slot menu now."); }); break;
@@ -1046,6 +1070,43 @@ private:
             case 8: return { w.getX() + 80, w.getY() + 50, 560, jmin (560, w.getHeight() - 70) };
             default: return { w.getRight() - 560, w.getBottom() - 440, 540, 420 };
         }
+    }
+    void setLook (bool snake)
+    {
+        st.anacondaLook = snake;
+        col::applyLook (snake);
+        laf.setupColours(); sendLookAndFeelChange();
+        resized(); repaintAll (this);
+        st.saveSettings();
+        if (st.notify) st.notify (snake ? "Look: Anaconda" : "Look: Studio");
+    }
+    // the original Anaconda top bar: snake-scale texture, the ZONE STUDIOS logo and the serpent eye
+    void paintAnacondaBars (Graphics& g)
+    {
+        auto top = getLocalBounds().removeFromTop (topH).toFloat();
+        ColourGradient gr (Colour (0xff2a0509), 0, 0, Colour (0xff0a0203), 0, top.getBottom(), false);
+        g.setGradientFill (gr); g.fillRect (top);
+        g.setTiledImageFill (art::tile (2), 0, 0, 0.22f); g.fillRect (top);
+        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRect (top.withTrimmedTop (topH * 0.5f));
+        art::drawEmblem (g, Rectangle<float> (6, 4, 52, 52));
+        art::drawLogo (g, Rectangle<float> (60, 6, 230, 46));
+        art::drawEye (g, Rectangle<float> (top.getRight() - 120, 10, 100, 40), 0.8f);
+        g.setColour (col::accent.withAlpha (0.55f)); g.drawHorizontalLine (topH - 1, 0, (float) getWidth());
+        g.setColour (tok::border); g.drawHorizontalLine (rowH, 300, top.getRight() - 140);
+        g.setColour (col::dim); g.setFont (zfont (11.0f));
+        g.drawText (st.project.name + (st.dirty ? " *" : ""), 64, 56, 220, 16, Justification::centredLeft);
+        auto hr = hintArea().toFloat();
+        g.setColour (tok::surface0); g.fillRoundedRectangle (hr, 4);
+        g.setColour (tok::border); g.drawRoundedRectangle (hr.reduced (0.5f), 4, 1);
+        art::drawEmblem (g, hr.removeFromLeft (hr.getHeight()).reduced (4));
+        const String text = platformText (hoverHelp.isNotEmpty() ? hoverHelp : (hint.isNotEmpty() ? hint : String ("Hover anything to see what it does.  Space = play   F5-F9 = windows")));
+        g.setColour (hoverHelp.isNotEmpty() || hint.isNotEmpty() ? col::bone : col::dim); g.setFont (zfont (11.5f));
+        g.drawFittedText ((hoverHelp.isEmpty() && hint.isEmpty() ? String ("Zone Studios\n") : String()) + text, hr.reduced (4, 2).toNearestInt(), Justification::centredLeft, 2);
+        auto bot = getLocalBounds().removeFromBottom (botH);
+        g.setColour (tok::surface0); g.fillRect (bot);
+        g.setColour (tok::border); g.drawHorizontalLine (bot.getY(), 0, (float) getWidth());
+        g.setColour (col::accent.withAlpha (0.8f)); g.setFont (zfont (12.0f, true));
+        g.drawText ("Z O N E      S T U D I O S", bot, Justification::centred);
     }
     Rectangle<int> defaultRectForId (const String& id) const
     {

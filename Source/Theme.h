@@ -12,17 +12,40 @@ using namespace juce;
 // the closer they are to the user (0 = app background ... 4 = hover); the accent is the only saturated colour.
 namespace tok
 {
-    // surfaces
-    inline const Colour surface0 { 0xff0e0f11 },    // app background, gutters, inactive tab strip
-                        surface1 { 0xff15171a },    // window / panel body
-                        surface2 { 0xff1b1e22 },    // title bars, headers, raised rows
-                        surface3 { 0xff23272c },    // controls, active title bar, selected rows
-                        surface4 { 0xff2c3137 };    // hover
-    inline const Colour border { 0xff2a2e34 }, borderStrong { 0xff3b4149 }, gridLine { 0xff20242a }, gridBar { 0xff2e333a };
+    // two looks share every token: "Anaconda" (the original red snake look, default) and "Studio" (neutral charcoal)
+    inline bool anaconda = true;
+    // surfaces (0 = app background, 1 = window body, 2 = title bars / headers, 3 = controls / selected, 4 = hover)
+    inline Colour surface0 { 0xff070203 }, surface1 { 0xff0f0506 }, surface2 { 0xff1a0809 }, surface3 { 0xff230b0d }, surface4 { 0xff2e1012 };
+    inline Colour border { 0xff34121a }, borderStrong { 0xff4a1a22 }, gridLine { 0xff1f0a0c }, gridBar { 0xff3a1016 };
     // text
-    inline const Colour text { 0xffe8eaed }, textMuted { 0xffa2a8b0 }, textFaint { 0xff6b727b }, textOnAccent { 0xffffffff };
+    inline Colour text { 0xffecd8d3 }, textMuted { 0xffa77c80 }, textFaint { 0xff7a5458 }, textOnAccent { 0xffffffff }, bone { 0xffe9d2c8 };
     // status
-    inline const Colour good { 0xff4cc38a }, warn { 0xffe8a33a }, danger { 0xffe5484d }, record { 0xffef5a3c }, meterLow { 0xff4cc38a }, meterMid { 0xffe8b43a }, meterHigh { 0xffe5484d };
+    inline Colour good { 0xff7bd88f }, warn { 0xffd8a24a }, danger { 0xffff2020 }, record { 0xffff7a2e }, meterLow { 0xffff1f3d }, meterMid { 0xffff7a2e }, meterHigh { 0xffffd060 };
+    inline Colour stepOn { 0xffff1f3d }, stepOff { 0xff241012 }, stepOffAlt { 0xff2e1416 };
+    inline int lookVersion = 0;
+    inline void applyLook (bool snake)
+    {
+        anaconda = snake;
+        if (snake)
+        {
+            surface0 = Colour (0xff070203); surface1 = Colour (0xff0f0506); surface2 = Colour (0xff1a0809); surface3 = Colour (0xff230b0d); surface4 = Colour (0xff2e1012);
+            border = Colour (0xff34121a); borderStrong = Colour (0xff4a1a22); gridLine = Colour (0xff1f0a0c); gridBar = Colour (0xff3a1016);
+            text = Colour (0xffecd8d3); textMuted = Colour (0xffa77c80); textFaint = Colour (0xff7a5458); bone = Colour (0xffe9d2c8);
+            good = Colour (0xff7bd88f); warn = Colour (0xffd8a24a); danger = Colour (0xffff2020); record = Colour (0xffff7a2e);
+            meterLow = Colour (0xffff1f3d); meterMid = Colour (0xffff7a2e); meterHigh = Colour (0xffffd060);
+            stepOn = Colour (0xffff1f3d); stepOff = Colour (0xff241012); stepOffAlt = Colour (0xff2e1416);
+        }
+        else
+        {
+            surface0 = Colour (0xff0e0f11); surface1 = Colour (0xff15171a); surface2 = Colour (0xff1b1e22); surface3 = Colour (0xff23272c); surface4 = Colour (0xff2c3137);
+            border = Colour (0xff2a2e34); borderStrong = Colour (0xff3b4149); gridLine = Colour (0xff20242a); gridBar = Colour (0xff2e333a);
+            text = Colour (0xffe8eaed); textMuted = Colour (0xffa2a8b0); textFaint = Colour (0xff6b727b); bone = Colour (0xffd9dde2);
+            good = Colour (0xff4cc38a); warn = Colour (0xffe8a33a); danger = Colour (0xffe5484d); record = Colour (0xffef5a3c);
+            meterLow = Colour (0xff4cc38a); meterMid = Colour (0xffe8b43a); meterHigh = Colour (0xffe5484d);
+            stepOn = Colour (0xffe5323e); stepOff = Colour (0xff23272c); stepOffAlt = Colour (0xff2a2f35);
+        }
+        ++lookVersion;
+    }
     // radii, spacing, borders
     constexpr float radiusXs = 2.0f, radiusSm = 4.0f, radiusMd = 6.0f, radiusLg = 10.0f;
     constexpr int sp1 = 4, sp2 = 8, sp3 = 12, sp4 = 16, sp5 = 24, sp6 = 32;
@@ -43,35 +66,44 @@ namespace tok
 namespace col
 {
     // the older names used all over the app now point at the tokens
-    inline const Colour bg { tok::surface0 }, panel { tok::surface1 }, panelHi { tok::surface2 }, raised { tok::surface3 },
-                        line { tok::border }, text { tok::text }, dim { tok::textMuted },
-                        bone { 0xffd9dde2 },          // fader caps / playheads (light neutral)
-                        good { tok::good },
-                        stepOn { 0xffe5323e }, stepOff { 0xff23272c }, stepOffAlt { 0xff2a2f35 };
+    inline const Colour& bg = tok::surface0;  inline const Colour& panel = tok::surface1;  inline const Colour& panelHi = tok::surface2;
+    inline const Colour& raised = tok::surface3;  inline const Colour& line = tok::border;  inline const Colour& text = tok::text;
+    inline const Colour& dim = tok::textMuted;  inline const Colour& bone = tok::bone;  inline const Colour& good = tok::good;
+    inline const Colour& stepOn = tok::stepOn;  inline const Colour& stepOff = tok::stepOff;  inline const Colour& stepOffAlt = tok::stepOffAlt;
 
-    inline Colour accent { 0xffe5323e };   // Zone red (changes with the accent colour)
-    inline Colour ember  { 0xffef7a3c };   // orange highlights / record
+    inline Colour accent { 0xffff1f3d };   // Zone red (changes with the colour theme)
+    inline Colour ember  { 0xffff7a2e };   // orange highlights / record
     inline int themeVersion = 0;
     struct ThemeDef { const char* name; uint32 accent, ember, scale; };
     inline const std::vector<ThemeDef>& themes()
     {
-        static const std::vector<ThemeDef> t { { "Zone Red", 0xffe5323e, 0xffef7a3c, 0xff5a1a20 }, { "Signal Green", 0xff3ec27a, 0xffd8c23a, 0xff1d4a32 },
-                                               { "Amber", 0xffe8a33a, 0xffef6a3a, 0xff4e3a16 }, { "Cobalt", 0xff4a8fef, 0xff9b7bff, 0xff1c3556 },
-                                               { "Violet", 0xffa070ff, 0xffe06ca5, 0xff36245a } };
-        return t;
+        // same five colours in both looks: the Anaconda versions are the original bright snake colours
+        static const std::vector<ThemeDef> snake { { "Red Anaconda", 0xffff1f3d, 0xffff7a2e, 0xff8c0f1c }, { "Venom Green", 0xff2fe06a, 0xffc8ff3a, 0xff0f6a2a },
+                                                   { "Cobra Gold", 0xffffb020, 0xffff6a1a, 0xff7a4a08 }, { "Ice Viper", 0xff3cc7ff, 0xff9b6bff, 0xff0f4a7a },
+                                                   { "Royal Python", 0xffb83cff, 0xffff4fa3, 0xff4a0f7a } };
+        static const std::vector<ThemeDef> studio { { "Zone Red", 0xffe5323e, 0xffef7a3c, 0xff5a1a20 }, { "Signal Green", 0xff3ec27a, 0xffd8c23a, 0xff1d4a32 },
+                                                    { "Amber", 0xffe8a33a, 0xffef6a3a, 0xff4e3a16 }, { "Cobalt", 0xff4a8fef, 0xff9b7bff, 0xff1c3556 },
+                                                    { "Violet", 0xffa070ff, 0xffe06ca5, 0xff36245a } };
+        return tok::anaconda ? snake : studio;
     }
-    inline uint32 scaleBase = 0xff5a1a20;
+    inline uint32 scaleBase = 0xff8c0f1c;
+    inline int themeIndex = 0;
     inline void applyTheme (int i)
     {
-        const auto& t = themes()[(size_t) jlimit (0, (int) themes().size() - 1, i)];
+        themeIndex = jlimit (0, (int) themes().size() - 1, i);
+        const auto& t = themes()[(size_t) themeIndex];
         accent = Colour (t.accent); ember = Colour (t.ember); scaleBase = t.scale; ++themeVersion;
     }
 
+    inline void applyLook (bool snake) { tok::applyLook (snake); applyTheme (themeIndex); }
+
     inline Colour channelColour (int i)
     {
-        static const Colour c[] = { Colour (0xffe5484d), Colour (0xfff0883e), Colour (0xffe8b43a), Colour (0xff4cc38a),
-                                    Colour (0xff3fb5c4), Colour (0xff5b8def), Colour (0xff9d7bff), Colour (0xffe06ca5) };
-        return c[i % 8];
+        static const Colour studio[] = { Colour (0xffe5484d), Colour (0xfff0883e), Colour (0xffe8b43a), Colour (0xff4cc38a),
+                                         Colour (0xff3fb5c4), Colour (0xff5b8def), Colour (0xff9d7bff), Colour (0xffe06ca5) };
+        static const Colour snake[] = { Colour (0xffff1f3d), Colour (0xffff7a2e), Colour (0xffd8a24a), Colour (0xffb83cff),
+                                        Colour (0xff3cc7ff), Colour (0xff7bd88f), Colour (0xffff4fa3), Colour (0xffe9d2c8) };
+        return (tok::anaconda ? snake : studio)[i % 8];
     }
 }
 namespace tok
@@ -280,7 +312,7 @@ public:
         {
             g.setColour (s.isMouseOverOrDragging() ? tok::surface4 : tok::surface3); g.fillEllipse (cx - capR, cy - capR, capR * 2, capR * 2);
             g.setColour (tok::borderStrong); g.drawEllipse (cx - capR, cy - capR, capR * 2, capR * 2, 1.0f);
-            g.setColour (tok::text);
+            g.setColour (tok::anaconda ? col::accent : tok::text);
             g.drawLine (cx + capR * 0.25f * std::sin (ang), cy - capR * 0.25f * std::cos (ang), cx + capR * 0.85f * std::sin (ang), cy - capR * 0.85f * std::cos (ang), jmax (1.5f, r * 0.08f));
         }
         if (s.hasKeyboardFocus (false)) { g.setColour (col::accent.withAlpha (0.8f)); g.drawEllipse (b.reduced (-1.0f), tok::focusRing * 0.75f); }
@@ -314,10 +346,21 @@ public:
 
     // menu bar: quiet text, a soft pill on hover / open
     void drawMenuBarBackground (Graphics&, int, int, bool, MenuBarComponent&) override {}
-    int getMenuBarItemWidth (MenuBarComponent&, int, const String& text) override { return (int) GlyphArrangement::getStringWidth (tok::font (tok::fsBody), text.toLowerCase().substring (0, 1).toUpperCase() + text.toLowerCase().substring (1)) + 20; }
-    Font getMenuBarFont (MenuBarComponent&, int, const String&) override { return tok::font (tok::fsBody); }
+    int getMenuBarItemWidth (MenuBarComponent&, int, const String& text) override
+    {
+        if (tok::anaconda) return (int) GlyphArrangement::getStringWidth (tok::font (13.0f, true), text) + 18;
+        return (int) GlyphArrangement::getStringWidth (tok::font (tok::fsBody), text.toLowerCase().substring (0, 1).toUpperCase() + text.toLowerCase().substring (1)) + 20; }
+    Font getMenuBarFont (MenuBarComponent&, int, const String&) override { return tok::anaconda ? tok::font (13.0f, true) : tok::font (tok::fsBody); }
     void drawMenuBarItem (Graphics& g, int w, int h, int, const String& text, bool over, bool open, bool, MenuBarComponent&) override
     {
+        if (tok::anaconda)   // red caps, like the original mockup
+        {
+            if (over || open) { g.setColour (col::accent.withAlpha (0.25f)); g.fillRoundedRectangle (1.0f, 3.0f, w - 2.0f, h - 6.0f, 3.0f); }
+            g.setColour (over || open ? col::accent.brighter (0.3f) : col::accent.darker (0.12f));
+            g.setFont (tok::font (13.0f, true));
+            g.drawText (text, 0, 0, w, h, Justification::centred);
+            return;
+        }
         if (over || open) { g.setColour (open ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (2.0f, 4.0f, w - 4.0f, h - 8.0f, tok::radiusSm); }
         g.setColour (over || open ? tok::text : tok::textMuted);
         g.setFont (tok::font (tok::fsBody));
