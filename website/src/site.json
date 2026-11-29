@@ -1,11 +1,11 @@
 {
   "url": "",
-  "version": "3.0",
+  "version": "3.1",
   "updated": "29 November 2026",
   "contactEmail": "",
   "downloads": {
-    "mac": "https://github.com/zachrii/ZoneStudios/releases/download/v3.0.0/ZoneStudios-macOS.zip",
-    "win": "https://github.com/zachrii/ZoneStudios/releases/download/v3.0.0/ZoneStudios-3.0.0-Windows-Setup.exe",
+    "mac": "https://github.com/zachrii/ZoneStudios/releases/download/v3.1.0/ZoneStudios-macOS.zip",
+    "win": "https://github.com/zachrii/ZoneStudios/releases/download/v3.1.0/ZoneStudios-3.1.0-Windows-Setup.exe",
     "macNote": "This early build is not notarized by Apple yet. The first time, right-click Zone Studios in Applications and choose Open, then Open again.",
     "winNote": "This early build is not code-signed yet, so Windows SmartScreen may warn you. Click More info, then Run anyway."
   },
@@ -22,6 +22,13 @@
     "note": "When paid licences open, this page will show the price, what's included and how licences move between computers before anyone is asked to pay."
   },
   "releases": [
+    { "version": "3.1", "date": "November 2026", "items": [
+      "Plugin settings come back exactly: instruments and mixer effects reload one at a time, and a Serum 2 saved as the Audio Unit opens with its exact sound in the VST3 version too",
+      "A mixer effect that isn't installed keeps its slot and settings instead of disappearing on the next save",
+      "Typing keyboard to piano: play any instrument with your computer keys (toolbar button or Cmd+T, Z and Q rows, [ ] for octave), and record what you play",
+      "Sharper on Retina and scaled Windows screens: backgrounds, snake textures, clip previews and icons are drawn at full resolution",
+      "Scrollbars in the Piano Roll and Channel Rack, Shift + wheel to scroll sideways, middle-mouse drag to move around, follow the playhead, Fit song (Cmd+0), Fit notes (Shift+Cmd+0), Jump to playhead (Home)",
+      "Saving and reopening a project gives back exactly what you saved, every setting, every time" ] },
     { "version": "3.0", "date": "November 2026", "items": [
       "808s no longer overlap: the Sampler's volume envelope works like FL Studio (on = the sound stops where the note stops). New 808s start that way and cut themselves",
       "FL Studio projects bring across each sound's envelope and cut settings",

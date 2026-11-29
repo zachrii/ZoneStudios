@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal build")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS")
 
-project(ZoneStudios VERSION 3.0.0 LANGUAGES C CXX)
+project(ZoneStudios VERSION 3.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -22,7 +22,7 @@ juce_add_gui_app(ZoneStudios
     PRODUCT_NAME "Zone Studios"
     COMPANY_NAME "Zone"
     BUNDLE_ID com.zonetune.zonestudios
-    VERSION 3.0.0
+    VERSION 3.1.0
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Zone Studios uses your microphone to record vocals."

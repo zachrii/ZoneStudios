@@ -1,7 +1,7 @@
 ; Zone Studios - Windows installer (Inno Setup 6)
 #define AppName "Zone Studios"
 #ifndef AppVersion
-  #define AppVersion "3.0.0"
+  #define AppVersion "3.1.0"
 #endif
 #define AppExe "Zone Studios.exe"
 

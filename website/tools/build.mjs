@@ -26,7 +26,7 @@ const productNav = [
   ['instruments', 'Instruments', 'Synths, drum synths, sampler'], ['effects', 'Effects', '25 built-in effects'],
   ['drum-machine', 'Drum Machine', 'Steps, pads, layers'], ['808-sampler', '808 Sampler', 'Envelopes, glide, choke'],
   ['piano-roll', 'Piano Roll', 'Chords, lanes, snap to key'], ['mixer', 'Mixer', '32 inserts, sends, sidechain'],
-  ['playlist', 'Playlist', 'Arrange, record, comp'], ['features', 'All features', 'Everything in 3.0']];
+  ['playlist', 'Playlist', 'Arrange, record, comp'], ['features', 'All features', 'Everything in 3.1']];
 
 function layout ({ file, title, description, body, active = '', extraScripts = '' })
 {
