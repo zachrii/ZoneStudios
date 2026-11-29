@@ -444,7 +444,8 @@ public:
             browserPanel.setContent (&browser);
             wm.dock (browserPanel, DockSide::Left);
             wm.setDockSize (DockSide::Left, 240);
-            samplerPanel.onClose = [this] { MessageManager::callAsync ([sp = Component::SafePointer<MainComponent> (this)] { if (sp != nullptr && ! sp->samplerPanel.isOpen()) { sp->samplerPanel.setContent (nullptr); sp->samplerEditor.reset(); } }); };
+            Component::SafePointer<MainComponent> self (this);
+            samplerPanel.onClose = [self] { MessageManager::callAsync ([self] { if (self != nullptr && ! self->samplerPanel.isOpen()) { self->samplerPanel.setContent (nullptr); self->samplerEditor.reset(); } }); };
         }
         padsPanel.setContent (&pads);
         livePanel.setContent (&collabPanel);
