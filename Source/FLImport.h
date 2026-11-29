@@ -328,7 +328,7 @@ struct Plugin
 };
 
 // ================================================================================================ model
-struct NoteRec { uint32 pos = 0, len = 0; int channel = 0, key = 60; float vel = 0.78f, pan = 0; };
+struct NoteRec { uint32 pos = 0, len = 0; int channel = 0, key = 60; float vel = 0.78f, pan = 0, fine = 0, modX = 0.5f, modY = 0; };
 struct Channel { int iid = 0, type = 0, insert = 0; String name, sample; float vol = 0.78f, pan = 0; Plugin plugin; };
 struct Pattern { int iid = 0; String name; Colour colour; bool hasColour = false; std::vector<NoteRec> notes; };
 struct Item { uint32 pos = 0, len = 0; int pattern = -1, channel = -1, track = 0; float startMs = -1, endMs = -1; bool muted = false; };
@@ -425,6 +425,11 @@ inline bool read (const MemoryBlock& mb, Project& out, String& error)
                     nr.pos = u32 (r); nr.channel = (int) u16 (r + 6); nr.len = u32 (r + 8); nr.key = (int) u16 (r + 12);
                     nr.pan = jlimit (-1.0f, 1.0f, ((float) r[20] - 64.0f) / 64.0f);
                     nr.vel = jlimit (0.0f, 1.0f, (float) r[21] / 128.0f);
+                    nr.fine = jlimit (-100.0f, 100.0f, (float) r[16] - 120.0f);         // 120 = centre, 1 unit = 1 cent
+                    nr.modX = jlimit (0.0f, 1.0f, (float) r[22] / 255.0f);
+                    nr.modY = jlimit (0.0f, 1.0f, (float) r[23] / 255.0f);
+                    if (r[22] == 128 || r[22] == 0) nr.modX = 0.5f;                        // FL's default / unused
+                    if (r[23] == 128 || r[23] == 0) nr.modY = 0.0f;
                     out.patterns[pattern].notes.push_back (nr);
                 }
                 break;
@@ -812,7 +817,7 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
             auto it = chanIndex.find (nr.channel);
             if (it == chanIndex.end()) continue;
             Note n; n.pitch = jlimit (0, 127, nr.key); n.start = nr.pos / tps; n.length = jmax (0.05, nr.len / tps);
-            n.velocity = jmax (0.02f, nr.vel); n.pan = nr.pan;
+            n.velocity = jmax (0.02f, nr.vel); n.pan = nr.pan; n.fine = nr.fine; n.modX = nr.modX; n.modY = nr.modY;
             zp.forChannel (it->second).push_back (n);
             end = jmax (end, n.start + n.length);
         }

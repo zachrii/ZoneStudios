@@ -180,10 +180,10 @@ public:
         setHelp (clearB, "Remove every step in this pattern");
         clearB.onClick = [this] { st.checkpoint(); st.edit ([this] (Project&) { for (auto& v : st.currentPattern().notes) v.clear(); }); };
         addChildComponent (graphModeBox);
-        graphModeBox.addItemList ({ "Velocity", "Pan", "Pitch", "Note length", "Probability" }, 1);
+        graphModeBox.addItemList ({ "Velocity", "Pan", "Pitch", "Note length", "Probability", "Fine pitch", "Mod X (cutoff)", "Mod Y (resonance)", "Shift (timing)" }, 1);
         graphModeBox.setSelectedId (1, dontSendNotification);
         graphModeBox.onChange = [this] { graphMode = graphModeBox.getSelectedId() - 1; repaint(); };
-        setHelp (graphModeBox, "What the graph edits for each step. Probability = chance the step plays each loop. Right-click a bar to reset it.");
+        setHelp (graphModeBox, "What the graph edits for each step. Probability = chance it plays each loop. Mod X / Y = per-step filter cutoff / resonance. Shift = play the step a little late. Right-click a bar to reset it.");
         st.addChangeListener (this);
         startTimerHz (24);
     }
@@ -261,7 +261,7 @@ public:
                     g.setGradientFill (sg); g.fillRoundedRectangle (r, 3);
                     if (on)
                     {
-                        float vel = 0.8f; for (auto& n : *notes) if ((int) std::round (n.start) == abs) vel = n.velocity;
+                        float vel = 0.8f; for (auto& n : *notes) if ((int) std::floor (n.start + 1e-9) == abs) vel = n.velocity;
                         g.setColour (Colours::white.withAlpha (0.18f + 0.4f * vel)); g.fillRoundedRectangle (r.withHeight (3).translated (0, 2).reduced (3, 0), 1);
                     }
                     g.setColour (Colours::black.withAlpha (0.7f)); g.drawRoundedRectangle (r, 3, 1);
@@ -280,20 +280,22 @@ public:
             g.setColour (Colour (0xff0a0203)); g.fillRect (gr);
             g.setColour (col::line); g.drawHorizontalLine (gr.getY(), 0, (float) getWidth());
             const int c = st.selectedChannel;
-            const bool bip = graphMode == 1 || graphMode == 2;
+            const bool bip = graphMode == 1 || graphMode == 2 || graphMode == 5 || graphMode == 6;
             const float top = (float) gr.getY() + 6, bottom = (float) gr.getBottom() - 4, mid = (top + bottom) * 0.5f;
             if (bip) { g.setColour (col::line); g.drawHorizontalLine ((int) mid, (float) stepX0(), (float) getWidth()); }
             const int root = isPositiveAndBelow (c, (int) st.project.channels.size()) ? st.project.channels[(size_t) c].rootNote : 60;
             if (const auto* notes = pat.channelNotes (c))
                 for (auto& n : *notes)
                 {
-                    const double s = n.start - firstStep;
+                    const double s = std::floor (n.start + 1e-9) - firstStep;
                     if (s < 0 || s >= visibleSteps()) continue;
                     const float x = (float) (stepX0() + s * stepW()) + 3, w = (float) stepW() - 8;
                     const float v = graphValue (n, root);
                     g.setColour (col::accent);
                     if (bip) { const float y = bottom - v * (bottom - top); g.fillRect (x, jmin (y, mid), w, std::abs (y - mid) + 1); g.setColour (col::bone); g.fillRect (x, y - 1, w, 2.0f); }
                     else { const float h = (bottom - top) * v; g.fillRect (x, bottom - h, w, h); g.setColour (col::bone); g.fillRect (x, bottom - h, w, 2.0f); }
+                    if (graphMode == 5 && std::abs (n.fine) > 0.5f) { g.setColour (col::text); g.setFont (zfont (9.5f)); g.drawText ((n.fine > 0 ? "+" : "") + String (roundToInt (n.fine)), (int) x - 6, (int) top - 2, (int) w + 12, 12, Justification::centred); }
+                    if (graphMode == 8 && n.start - std::floor (n.start + 1e-9) > 0.01) { g.setColour (col::text); g.setFont (zfont (9.5f)); g.drawText (String (roundToInt ((n.start - std::floor (n.start + 1e-9)) * 100)) + "%", (int) x - 6, (int) top - 2, (int) w + 12, 12, Justification::centred); }
                     if (graphMode == 2 && n.pitch != root) { g.setColour (col::text); g.setFont (zfont (9.5f)); g.drawText ((n.pitch > root ? "+" : "") + String (n.pitch - root), (int) x - 4, (int) top - 2, (int) w + 8, 12, Justification::centred); }
                 }
         }
@@ -462,18 +464,22 @@ private:
             case 2: return jlimit (0.0f, 1.0f, (n.pitch - root + 12) / 24.0f);
             case 3: return jlimit (0.0f, 1.0f, (float) (n.length / 4.0));
             case 4: return n.probability;
+            case 5: return jlimit (0.0f, 1.0f, (n.fine + 100.0f) / 200.0f);
+            case 6: return n.modX;
+            case 7: return n.modY;
+            case 8: return jlimit (0.0f, 1.0f, (float) ((n.start - std::floor (n.start + 1e-9)) / 0.95));
             default: return n.velocity;
         }
     }
 
     static bool isStepLike (const std::vector<Note>& notes, int root)
     {
-        for (auto& n : notes) if (std::abs (n.pitch - root) > 12 || std::abs (n.start - std::round (n.start)) > 1e-6 || n.length > 4.01 || n.slide) return false;
+        for (auto& n : notes) if (std::abs (n.pitch - root) > 12 || n.length > 4.01 || n.slide) return false;
         return true;
     }
     bool stepOn (int c, int s)
     {
-        if (const auto* v = st.currentPattern().channelNotes (c)) for (auto& n : *v) if ((int) std::round (n.start) == s) return true;
+        if (const auto* v = st.currentPattern().channelNotes (c)) for (auto& n : *v) if ((int) std::floor (n.start + 1e-9) == s) return true;
         return false;
     }
     void setStep (int c, int s, bool on)
@@ -481,7 +487,7 @@ private:
         st.edit ([&] (Project& p)
         {
             auto& v = st.currentPattern().forChannel (c);
-            v.erase (std::remove_if (v.begin(), v.end(), [s] (const Note& n) { return (int) std::round (n.start) == s; }), v.end());
+            v.erase (std::remove_if (v.begin(), v.end(), [s] (const Note& n) { return (int) std::floor (n.start + 1e-9) == s; }), v.end());
             if (on) { Note n; n.pitch = p.channels[(size_t) c].rootNote; n.start = s; n.length = 1; n.velocity = 0.8f; v.push_back (n); }
         });
     }
@@ -496,9 +502,13 @@ private:
         st.edit ([&] (Project&)
         {
             for (auto& n : st.currentPattern().forChannel (c))
-                if ((int) std::floor (n.start) == s)
+                if ((int) std::floor (n.start + 1e-9) == s)
                     switch (graphMode)
                     {
+                        case 5: n.fine = reset ? 0.0f : std::round (v * 200.0f - 100.0f); break;
+                        case 6: n.modX = reset ? 0.5f : v; break;
+                        case 7: n.modY = reset ? 0.0f : v; break;
+                        case 8: n.start = s + (reset ? 0.0 : std::round (v * 0.95 * 20.0) / 20.0); break;
                         case 1: n.pan = reset ? 0.0f : v * 2 - 1; break;
                         case 2: n.pitch = reset ? root : root + (int) std::round (v * 24 - 12); break;
                         case 3: n.length = reset ? 1.0 : jmax (0.25, std::round (v * 16.0) / 4.0); break;

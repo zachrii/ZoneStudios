@@ -182,7 +182,11 @@ private:
         XmlElement e ("Ch");
         e.setAttribute ("name", c.name); e.setAttribute ("type", (int) c.type); e.setAttribute ("drum", (int) c.drum);
         e.setAttribute ("preset", c.synthPreset);
-        if (c.type == InstType::Sampler) { e.setAttribute ("sampleHash", sampleHashFor (c.samplePath)); e.setAttribute ("sampleName", File (c.samplePath).getFileName()); }
+        if (c.type == InstType::Sampler)
+        {
+            e.setAttribute ("sampleHash", sampleHashFor (c.samplePath)); e.setAttribute ("sampleName", File (c.samplePath).getFileName());
+            SampleLayer::write (c.layers, e, [this] (XmlElement& x, const SampleLayer& l) { x.setAttribute ("h", sampleHashFor (l.path)); x.setAttribute ("n", File (l.path).getFileName()); });
+        }
         if (! automated (AutoTarget::ChannelVolume, i)) e.setAttribute ("volume", c.volume);
         if (! automated (AutoTarget::ChannelPan, i)) e.setAttribute ("pan", c.pan);
         e.setAttribute ("mute", c.mute); e.setAttribute ("solo", c.solo);
@@ -226,6 +230,9 @@ private:
                 if (n.pan != 0) ne->setAttribute ("pn", n.pan);
                 if (n.probability < 1) ne->setAttribute ("pr", n.probability);
                 if (n.label.isNotEmpty()) ne->setAttribute ("lb", n.label);
+                if (n.fine != 0) ne->setAttribute ("fn", n.fine);
+                if (n.modX != 0.5f) ne->setAttribute ("mx", n.modX);
+                if (n.modY != 0) ne->setAttribute ("my", n.modY);
             }
         return str (e);
     }
@@ -582,6 +589,7 @@ private:
                         Note n; n.pitch = ne->getIntAttribute ("p"); n.start = ne->getDoubleAttribute ("s"); n.length = ne->getDoubleAttribute ("l", 1);
                         n.velocity = (float) ne->getDoubleAttribute ("v", 0.8); n.slide = ne->getBoolAttribute ("sl"); n.label = ne->getStringAttribute ("lb");
                         n.pan = (float) ne->getDoubleAttribute ("pn"); n.probability = (float) ne->getDoubleAttribute ("pr", 1.0);
+                        n.fine = (float) ne->getDoubleAttribute ("fn"); n.modX = (float) ne->getDoubleAttribute ("mx", 0.5); n.modY = (float) ne->getDoubleAttribute ("my");
                         pt.forChannel (ne->getIntAttribute ("c")).push_back (n);
                     }
                 }
@@ -742,15 +750,25 @@ private:
         else { c.plugin = nullptr; c.missingPlugin = {}; }
         if (c.type == InstType::Sampler)
         {
+            c.layers = SampleLayer::read (e);
+            int li = 0;
+            for (auto* x : e.getChildWithTagNameIterator ("Layer"))
+                if (li < (int) c.layers.size()) c.layers[(size_t) li++].path = resolveSample (x->getStringAttribute ("h"), x->getStringAttribute ("n", "layer.wav"), index);
             const auto h = e.getStringAttribute ("sampleHash");
-            if (h.isEmpty()) return;
-            auto known2 = hashPath.find (h);
-            if (known2 != hashPath.end() && File (known2->second).existsAsFile()) { c.samplePath = known2->second; return; }
-            auto f = cacheDir().getChildFile (h).getChildFile (File::createLegalFileName (e.getStringAttribute ("sampleName", "sample.wav")));
-            c.samplePath = f.getFullPathName();
-            pathHash[c.samplePath] = h; hashPath[h] = c.samplePath;
-            if (! f.existsAsFile()) downloadSample (h, f, index);
+            if (h.isNotEmpty()) c.samplePath = resolveSample (h, e.getStringAttribute ("sampleName", "sample.wav"), index);
         }
+        else c.layers.clear();
+    }
+    // a sound shared in the session: the local copy if we have it, otherwise the cache path (downloaded in the background)
+    String resolveSample (const String& h, const String& name, int index)
+    {
+        if (h.isEmpty()) return {};
+        auto known2 = hashPath.find (h);
+        if (known2 != hashPath.end() && File (known2->second).existsAsFile()) return known2->second;
+        auto f = cacheDir().getChildFile (h).getChildFile (File::createLegalFileName (name));
+        pathHash[f.getFullPathName()] = h; hashPath[h] = f.getFullPathName();
+        if (! f.existsAsFile()) downloadSample (h, f, index);
+        return f.getFullPathName();
     }
     static File cacheDir() { auto d = AppState::homeDir ("Session Sounds"); return d; }
 

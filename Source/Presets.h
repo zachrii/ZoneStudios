@@ -38,6 +38,7 @@ struct Presets
         e->setAttribute ("version", 1);
         e->setAttribute ("name", c.name); e->setAttribute ("type", (int) c.type); e->setAttribute ("drum", (int) c.drum);
         e->setAttribute ("preset", c.synthPreset); e->setAttribute ("sample", c.samplePath);
+        SampleLayer::write (c.layers, *e);
         e->setAttribute ("volume", c.volume); e->setAttribute ("pan", c.pan);
         e->setAttribute ("root", c.rootNote); e->setAttribute ("colour", c.colour.toString());
         auto& s = c.synth;
@@ -59,6 +60,12 @@ struct Presets
         // a sample copied next to the preset wins (the preset still works after you move or share the folder)
         auto local = presetFile.getSiblingFile (presetFile.getFileNameWithoutExtension() + " - " + File (c.samplePath).getFileName());
         if (c.samplePath.isNotEmpty() && local.existsAsFile()) c.samplePath = local.getFullPathName();
+        c.layers = SampleLayer::read (e);
+        for (auto& l : c.layers)
+        {
+            auto ll = presetFile.getSiblingFile (presetFile.getFileNameWithoutExtension() + " - " + File (l.path).getFileName());
+            if (ll.existsAsFile()) l.path = ll.getFullPathName();
+        }
         c.volume = (float) e.getDoubleAttribute ("volume", 0.8); c.pan = (float) e.getDoubleAttribute ("pan");
         c.rootNote = e.getIntAttribute ("root", 60); c.colour = Colour::fromString (e.getStringAttribute ("colour", "ffd0142f"));
         auto& s = c.synth;
@@ -80,6 +87,11 @@ struct Presets
         {
             auto copy = f.getSiblingFile (f.getFileNameWithoutExtension() + " - " + File (c.samplePath).getFileName());
             if (copy != File (c.samplePath)) File (c.samplePath).copyFileTo (copy);
+            for (auto& l : c.layers)
+            {
+                auto lc = f.getSiblingFile (f.getFileNameWithoutExtension() + " - " + File (l.path).getFileName());
+                if (File (l.path).existsAsFile() && lc != File (l.path)) File (l.path).copyFileTo (lc);
+            }
         }
         return x->writeTo (f) ? f : File();
     }

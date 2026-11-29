@@ -38,6 +38,9 @@ struct Note
     float pan = 0.0f;
     bool slide = false;   // glide from the previous note (808s / leads)
     float probability = 1.0f;   // chance the note plays each time (step probability)
+    float fine = 0.0f;    // fine pitch in cents (-100..100)
+    float modX = 0.5f;    // per-note filter cutoff (0.5 = unchanged, 0 = 4 octaves down, 1 = 4 octaves up)
+    float modY = 0.0f;    // per-note resonance added (0..1)
     String label;         // user label shown inside the note
 };
 
@@ -236,6 +239,36 @@ struct SamplerParams
     }
 };
 
+// an extra sound stacked on a sampler channel (drum pads: kick + sub, clap + snare...)
+struct SampleLayer
+{
+    String path;
+    float gainDb = 0.0f, pitch = 0.0f, pan = 0.0f;
+    bool operator== (const SampleLayer& o) const { return path == o.path && gainDb == o.gainDb && pitch == o.pitch && pan == o.pan; }
+    static constexpr int kMax = 3;
+    static void write (const std::vector<SampleLayer>& ls, XmlElement& e, std::function<void (XmlElement&, const SampleLayer&)> pathWriter = nullptr)
+    {
+        for (auto& l : ls)
+        {
+            auto* x = e.createNewChildElement ("Layer");
+            if (pathWriter) pathWriter (*x, l); else x->setAttribute ("path", l.path);
+            x->setAttribute ("g", l.gainDb); x->setAttribute ("p", l.pitch); x->setAttribute ("pn", l.pan);
+        }
+    }
+    static std::vector<SampleLayer> read (const XmlElement& e)
+    {
+        std::vector<SampleLayer> out;
+        for (auto* x : e.getChildWithTagNameIterator ("Layer"))
+        {
+            if ((int) out.size() >= kMax) break;
+            SampleLayer l; l.path = x->getStringAttribute ("path");
+            l.gainDb = (float) x->getDoubleAttribute ("g"); l.pitch = (float) x->getDoubleAttribute ("p"); l.pan = (float) x->getDoubleAttribute ("pn");
+            out.push_back (l);
+        }
+        return out;
+    }
+};
+
 struct Channel
 {
     String name = "Kick";
@@ -245,6 +278,7 @@ struct Channel
     int synthPreset = 0;
     SamplerParams sampler;
     String samplePath;
+    std::vector<SampleLayer> layers;   // extra sounds played together with samplePath
     float volume = 0.8f, pan = 0.0f;
     bool mute = false, solo = false;
     int mixerTrack = 1;            // 1..32

@@ -13,6 +13,7 @@ public:
     virtual void prepare (double sampleRate) { sr = sampleRate; }
     virtual void noteOn (int pitch, float velocity, bool slide = false) = 0;
     float nextPan = 0.0f;          // pan for the next noteOn (-1..1), set by the engine
+    float nextFine = 0.0f, nextModX = 0.5f, nextModY = 0.0f;   // per-note fine pitch (cents), cutoff and resonance (step graph)
     virtual void setBend (float semitones) { bendRatio = std::pow (2.0, semitones / 12.0); }
     virtual void setMod (float amount) { mod = amount; }
     double bendRatio = 1.0; float mod = 0.0f;
@@ -226,7 +227,8 @@ public:
         for (auto& c : voices) if (! c.active) { v = &c; break; }
         if (v == nullptr) { v = &voices[0]; for (auto& c : voices) if (c.age > v->age) v = &c; }
         v->active = true; v->pitch = pitch; v->vel = velocity; v->age = 0; v->gl = panL (nextPan); v->gr = panR (nextPan);
-        v->freq = v->targetFreq = 440.0 * std::pow (2.0, (pitch + params.octave * 12 - 69) / 12.0); v->glideFrom = -1;
+        v->freq = v->targetFreq = 440.0 * std::pow (2.0, (pitch + nextFine * 0.01 + params.octave * 12 - 69) / 12.0); v->glideFrom = -1;
+        v->cutMul = (float) std::exp2 ((nextModX - 0.5f) * 8.0f); v->resAdd = nextModY;
         for (int k = 0; k < 7; ++k) v->ph[k] = (double) k / 7.0;
         v->ic1 = v->ic2 = 0;
         v->adsr.setSampleRate (sr);
@@ -242,12 +244,18 @@ public:
 
     void render (float* l, float* r, int n) override
     {
-        const double g = std::tan (MathConstants<double>::pi * jlimit (40.0, sr * 0.45, (double) params.cutoff * (1.0 + mod * 4.0)) / sr);
-        const double k = 2.0 - 1.9 * jlimit (0.0f, 1.0f, params.resonance);
-        const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        const double g0 = std::tan (MathConstants<double>::pi * jlimit (40.0, sr * 0.45, (double) params.cutoff * (1.0 + mod * 4.0)) / sr);
+        const double k0 = 2.0 - 1.9 * jlimit (0.0f, 1.0f, params.resonance);
         for (auto& v : voices)
         {
             if (! v.active) continue;
+            double g = g0, k = k0;
+            if (v.cutMul != 1.0f || v.resAdd > 0.0f)
+            {
+                g = std::tan (MathConstants<double>::pi * jlimit (40.0, sr * 0.45, (double) params.cutoff * (1.0 + mod * 4.0) * v.cutMul) / sr);
+                k = 2.0 - 1.9 * jlimit (0.0f, 1.0f, params.resonance + v.resAdd * (1.0f - params.resonance));
+            }
+            const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1, a3 = g * a2;
             ++v.age;
             for (int i = 0; i < n; ++i)
             {
@@ -275,6 +283,7 @@ private:
     struct Voice
     {
         bool active = false, releasing = false; int pitch = 60; float vel = 1, gl = 1, gr = 1; int age = 0;
+        float cutMul = 1, resAdd = 0;     // per-step Mod X / Mod Y
         double freq = 440, targetFreq = 440, glideFrom = -1, glideT = 0, ph[7] {}, ic1 = 0, ic2 = 0;
         ADSR adsr;
     };
@@ -382,12 +391,39 @@ class SamplerInstrument : public Instrument
 public:
     SamplerInstrument() { held.reserve (128); }
     void setSample (std::shared_ptr<AudioBuffer<float>> b, double rate, int root) { buffer = std::move (b); bufRate = rate; rootNote = root; }
-    void setParams (const SamplerParams& p) { params = p; }
+    void setParams (const SamplerParams& p)
+    {
+        params = p;
+        for (auto& l : layers) l.inst->setParams (layerParams (l.def));
+    }
     const SamplerParams& getParams() const { return params; }
     int activeVoices() const { int n = 0; for (auto& v : voices) n += v.active ? 1 : 0; return n; }
-    void setBend (float semitones) override { bendSemis = semitones; bendRatio = 1.0; }
+    int numLayers() const { return (int) layers.size(); }
+    void setBend (float semitones) override { bendSemis = semitones; bendRatio = 1.0; for (auto& l : layers) l.inst->setBend (semitones); }
+    void prepare (double rate) override { Instrument::prepare (rate); for (auto& l : layers) l.inst->prepare (rate); }
+
+    // extra sounds stacked on this one (they share the envelopes, filter and LFO; each has its own level / tuning / pan)
+    void addLayer (std::shared_ptr<AudioBuffer<float>> b, double rate, const SampleLayer& def)
+    {
+        if (b == nullptr || b->getNumSamples() < 4) return;
+        Layer l; l.def = def; l.inst = std::make_unique<SamplerInstrument>();
+        l.inst->setSample (std::move (b), rate, rootNote);
+        l.inst->setParams (layerParams (def));
+        l.inst->prepare (sr);
+        layers.push_back (std::move (l));
+    }
 
     void noteOn (int pitch, float velocity, bool slide = false) override
+    {
+        for (auto& l : layers)
+        {
+            auto& li = *l.inst;
+            li.nextPan = jlimit (-1.0f, 1.0f, nextPan + l.def.pan); li.nextFine = nextFine; li.nextModX = nextModX; li.nextModY = nextModY;
+            li.noteOn (pitch, velocity, slide);
+        }
+        noteOnSelf (pitch, velocity, slide);
+    }
+    void noteOnSelf (int pitch, float velocity, bool slide)
     {
         if (buffer == nullptr || buffer->getNumSamples() < 4) return;
         held.erase (std::remove (held.begin(), held.end(), pitch), held.end());
@@ -420,6 +456,7 @@ public:
     }
     void noteOff (int pitch) override
     {
+        for (auto& l : layers) l.inst->noteOff (pitch);
         held.erase (std::remove (held.begin(), held.end(), pitch), held.end());
         if (params.voiceMode != SamplerParams::Poly && ! held.empty())
         {
@@ -430,11 +467,12 @@ public:
         if (params.oneShot) return;
         for (auto& v : voices) if (v.active && ! v.released && v.note == pitch) { v.released = true; v.vol.release(); v.pit.release(); v.flt.release(); }
     }
-    void allOff() override { for (auto& v : voices) v.active = false; held.clear(); }
-    void choke() override { for (auto& v : voices) if (v.active) fadeOut (v, jmax (0.001f, params.chokeFade)); held.clear(); }
+    void allOff() override { for (auto& v : voices) v.active = false; held.clear(); for (auto& l : layers) l.inst->allOff(); }
+    void choke() override { for (auto& v : voices) if (v.active) fadeOut (v, jmax (0.001f, params.chokeFade)); held.clear(); for (auto& l : layers) l.inst->choke(); }
 
     void render (float* l, float* r, int n) override
     {
+        for (auto& ly : layers) { ly.inst->tempo = tempo; ly.inst->render (l, r, n); }
         if (buffer == nullptr) return;
         const int len = buffer->getNumSamples();
         const float* L = buffer->getReadPointer (0);
@@ -478,7 +516,7 @@ public:
                     v.curNote = std::abs (d) <= stepN ? v.targetNote : v.curNote + (d > 0 ? stepN : -stepN);
                 }
                 // ---- pitch
-                float semis = (v.curNote - (float) rootNote) + P.pitch + P.fine * 0.01f + P.velToPitch * v.vel + bendSemis * (P.bendRange / 2.0f);
+                float semis = (v.curNote - (float) rootNote) + P.pitch + (P.fine + v.noteFine) * 0.01f + P.velToPitch * v.vel + bendSemis * (P.bendRange / 2.0f);
                 if (P.pitchEnv.on) semis += P.pitchEnv.amount * pe;
                 if (P.lfo.on && P.lfo.dest == LfoParams::ToPitch) semis += lfo * P.lfo.amount * 12.0f;
                 const double step = std::exp2 (semis / 12.0) * bufRate / sr;
@@ -513,16 +551,22 @@ public:
                 if (P.invert) { sl = -sl; sr2 = -sr2; }
                 if (P.width != 1.0f) { const float m = 0.5f * (sl + sr2), sd = 0.5f * (sl - sr2) * P.width; sl = m + sd; sr2 = m - sd; }
                 // ---- filter
-                if (P.filterType != SamplerParams::FilterOff)
+                // per-step Mod X / Mod Y work even when the filter is off (they switch on a low-pass for that note)
+                const bool noteMod = std::abs (v.modX - 0.5f) > 0.001f || v.modY > 0.001f;
+                const int ftype = P.filterType != SamplerParams::FilterOff ? P.filterType : (noteMod ? (int) SamplerParams::LowPass : (int) SamplerParams::FilterOff);
+                if (ftype != SamplerParams::FilterOff)
                 {
-                    if ((v.age2 & 15) == 1)
+                    if ((v.age2 & 15) == 1 || v.age2 <= 1)
                     {
+                        const float baseCut = P.filterType != SamplerParams::FilterOff ? P.cutoff : 20000.0f;
+                        const float res = jlimit (0.0f, 0.98f, (P.filterType != SamplerParams::FilterOff ? P.resonance : 0.1f) + v.modY * 0.85f);
                         float oct = P.filterEnv.on ? P.filterEnv.amount * fe : 0.0f;
+                        oct += (v.modX - 0.5f) * 8.0f;
                         oct += P.velToFilter * (v.vel - 1.0f) * 4.0f + P.keyTrack * (v.curNote - 60.0f) / 12.0f;
                         if (P.lfo.on && P.lfo.dest == LfoParams::ToFilter) oct += lfo * P.lfo.amount * 4.0f;
-                        v.svf.set ((float) jlimit (20.0, sr * 0.45, (double) P.cutoff * std::exp2 (oct)), P.resonance, sr);
+                        v.svf.set ((float) jlimit (20.0, sr * 0.45, (double) baseCut * std::exp2 (oct)), res, sr);
                     }
-                    v.svf.process (sl, sr2, P.filterType);
+                    v.svf.process (sl, sr2, ftype);
                 }
                 float gl = v.gl, gr = v.gr;
                 if (P.lfo.on && P.lfo.dest == LfoParams::ToPan) { const float pn = jlimit (-1.0f, 1.0f, v.pan + lfo * P.lfo.amount); gl = panL (pn); gr = panR (pn); }
@@ -551,6 +595,15 @@ public:
     }
 
 private:
+    struct Layer { std::unique_ptr<SamplerInstrument> inst; SampleLayer def; };
+    std::vector<Layer> layers;
+    SamplerParams layerParams (const SampleLayer& d) const
+    {
+        auto p = params; p.gainDb += d.gainDb; p.pitch += d.pitch;
+        p.chokeGroup = 0;                 // the main sound handles choking for the whole stack
+        return p;
+    }
+
     struct Svf
     {
         float g = 0, k = 1, a1 = 0, a2 = 0, a3 = 0;
@@ -581,6 +634,7 @@ private:
         double pos = 0, lfoPhase = 0; int dir = 1;
         float vel = 1, pan = 0, gl = 1, gr = 1, fade = 1, fadeStep = 0, rnd = 0;
         int note = 60; float curNote = 60, targetNote = 60; double glideRate = 0;
+        float noteFine = 0, modX = 0.5f, modY = 0;      // per-step graph values
         uint32 age = 0; int64 age2 = 0;
         ZEnvelope vol, pit, flt;
         Svf svf;
@@ -631,6 +685,7 @@ private:
         v.curNote = params.voiceMode != SamplerParams::Poly && params.glide > 0.0005f ? fromNote : (float) pitch;
         v.glideRate = glideRate();
         v.pan = nextPan; v.gl = panL (nextPan); v.gr = panR (nextPan);
+        v.noteFine = nextFine; v.modX = nextModX; v.modY = nextModY;
         v.pos = params.reverse ? (double) (s1 - 1) : (double) s0;
         v.age = ++ageCounter;
         v.vol.start (params.volEnv, sr); v.pit.start (params.pitchEnv, sr); v.flt.start (params.filterEnv, sr);

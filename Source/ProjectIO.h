@@ -25,6 +25,7 @@ struct ProjectIO
             auto* e = chans->createNewChildElement ("Channel");
             e->setAttribute ("name", c.name); e->setAttribute ("type", (int) c.type); e->setAttribute ("drum", (int) c.drum);
             e->setAttribute ("preset", c.synthPreset); e->setAttribute ("sample", c.samplePath);
+            SampleLayer::write (c.layers, *e);
             e->setAttribute ("volume", c.volume); e->setAttribute ("pan", c.pan); e->setAttribute ("mute", c.mute);
             e->setAttribute ("mixer", c.mixerTrack); e->setAttribute ("root", c.rootNote); e->setAttribute ("colour", c.colour.toString());
             auto& s = c.synth;
@@ -53,6 +54,9 @@ struct ProjectIO
                     if (n.pan != 0) ne->setAttribute ("pn", n.pan);
                     if (n.probability < 1) ne->setAttribute ("pr", n.probability);
                     if (n.label.isNotEmpty()) ne->setAttribute ("lb", n.label);
+                    if (n.fine != 0) ne->setAttribute ("fn", n.fine);
+                    if (n.modX != 0.5f) ne->setAttribute ("mx", n.modX);
+                    if (n.modY != 0) ne->setAttribute ("my", n.modY);
                 }
         }
         // audio: written as WAV files in "<project> Audio"
@@ -224,6 +228,7 @@ struct ProjectIO
                     c.name = e->getStringAttribute ("name"); c.type = (InstType) e->getIntAttribute ("type");
                     c.drum = (DrumKind) e->getIntAttribute ("drum"); c.synthPreset = e->getIntAttribute ("preset");
                     c.samplePath = e->getStringAttribute ("sample");
+                    c.layers = SampleLayer::read (*e);
                     c.volume = (float) e->getDoubleAttribute ("volume", 0.8); c.pan = (float) e->getDoubleAttribute ("pan");
                     c.mute = e->getBoolAttribute ("mute"); c.mixerTrack = e->getIntAttribute ("mixer", 1);
                     c.rootNote = e->getIntAttribute ("root", 60); c.colour = Colour::fromString (e->getStringAttribute ("colour", "ffd0142f"));
@@ -249,6 +254,7 @@ struct ProjectIO
                         Note n; n.pitch = ne->getIntAttribute ("p"); n.start = ne->getDoubleAttribute ("s"); n.length = ne->getDoubleAttribute ("l", 1);
                         n.velocity = (float) ne->getDoubleAttribute ("v", 0.8); n.slide = ne->getBoolAttribute ("sl"); n.label = ne->getStringAttribute ("lb");
                         n.pan = (float) ne->getDoubleAttribute ("pn"); n.probability = (float) ne->getDoubleAttribute ("pr", 1.0);
+                        n.fine = (float) ne->getDoubleAttribute ("fn"); n.modX = (float) ne->getDoubleAttribute ("mx", 0.5); n.modY = (float) ne->getDoubleAttribute ("my");
                         pt.forChannel (ne->getIntAttribute ("c")).push_back (n);
                     }
                     p.patterns.push_back (pt);

@@ -7,6 +7,7 @@
 #include "Browser.h"
 #include "Playlist.h"
 #include "ChannelRack.h"
+#include "Pads.h"
 #include "PianoRoll.h"
 #include "Mixer.h"
 #include "Tools.h"
@@ -427,7 +428,8 @@ public:
         };
         mixer.onAutomate = automate;
         rack.setComponentID ("channelRack"); piano.setComponentID ("pianoRoll");
-        for (auto* p : { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel }) workspace.addChildComponent (p);
+        for (auto* p : { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel, &padsPanel }) workspace.addChildComponent (p);
+        padsPanel.setContent (&pads);
         livePanel.setContent (&collabPanel);
         keysPanel.setContent (&keyboard);
         editPanel.setContent (&editor);
@@ -647,6 +649,7 @@ public:
             item (30, "Playlist", "F5"); item (31, "Channel Rack", "F6"); item (32, "Piano Roll", "F7"); item (33, "Mixer", "F9");
             item (34, "Browser", "Alt+F8", true, browser.isVisible()); item (35, "Loop Starter"); item (36, "Zone Assistant");
             item (38, "Piano keyboard (play with mouse or computer keys)", "F3");
+            item (29, "Drum pads (play and record drums)", "F2");
             item (39, "Live Session (make music together online)", {}, true, collab.inSession());
             m.addSeparator(); item (37, "Reset window layout");
         }
@@ -778,6 +781,7 @@ public:
             case 36: assistantPanel.showAt (defaultRect (4)); assistant.focusInput(); break;
             case 37: { int i = 0; for (auto* p : { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel }) p->setBounds (defaultRect (i++)); break; }
             case 38: keysPanel.showAt (defaultRect (5)); keyboard.focusKeys(); break;
+            case 29: padsPanel.showAt (defaultRect (8)); pads.grabKeyboardFocus(); break;
             case 39: livePanel.showAt (defaultRect (7)); break;
             case 49: st.edit ([] (Project& p) { p.midiLinks.clear(); }); break;
             case 40: showAudioSettings(); break;
@@ -836,6 +840,7 @@ public:
         if (code == KeyPress::F8Key) { browser.setVisible (! browser.isVisible()); resized(); return true; }
         if (code == KeyPress::F4Key) { newPattern(); return true; }
         if (code == KeyPress::F3Key) { keysPanel.toggleVisible (defaultRect (5)); keyboard.focusKeys(); return true; }
+        if (code == KeyPress::F2Key) { padsPanel.toggleVisible (defaultRect (8)); if (padsPanel.isVisible()) pads.grabKeyboardFocus(); return true; }
         if (code == 'R' && ! mods.isAnyModifierKeyDown()) { toggleRecord(); return true; }
         if (code == 'L' && ! mods.isAnyModifierKeyDown()) { st.engine.songMode = ! st.engine.songMode; st.engine.rewind(); refreshTop(); return true; }
         return false;
@@ -860,6 +865,7 @@ private:
             case 5: return { w.getX() + 60, w.getBottom() - 170, jmin (1100, w.getWidth() - 120), 150 };
             case 6: return { w.getX() + 50, w.getY() + 60, jmin (1150, w.getWidth() - 100), jmin (460, w.getHeight() - 100) };
             case 7: return { w.getRight() - 500, w.getY() + 20, 480, jmin (560, w.getHeight() - 40) };
+            case 8: return { w.getX() + 80, w.getY() + 50, 560, jmin (560, w.getHeight() - 70) };
             default: return { w.getRight() - 560, w.getBottom() - 440, 540, 420 };
         }
     }
@@ -984,26 +990,28 @@ private:
 
     void commitMidi()
     {
-        const int ch = st.engine.liveChannel.load();
-        if (! isPositiveAndBelow (ch, (int) st.project.channels.size())) return;
         const int len = st.currentPattern().lengthSteps;
-        std::map<int, Engine::MidiRec> open;
-        std::vector<Note> fresh;
+        std::map<std::pair<int, int>, Engine::MidiRec> open;          // (channel, pitch) -> note-on
+        std::map<int, std::vector<Note>> fresh;                         // channel -> recorded notes (keyboard + pads)
+        auto close = [&] (const Engine::MidiRec& o, double endPos)
+        {
+            if (! isPositiveAndBelow (o.channel, (int) st.project.channels.size())) return;
+            Note n; n.pitch = o.pitch; n.velocity = o.vel; n.start = std::round (std::fmod (o.pos, (double) len) * 4.0) / 4.0;
+            n.length = jmax (0.25, std::round ((endPos - o.pos) * 4.0) / 4.0);
+            fresh[o.channel].push_back (n);
+        };
         for (auto& m : midiTake)
         {
-            if (m.on) open[m.pitch] = m;
-            else if (open.count (m.pitch))
-            {
-                const auto& o = open[m.pitch];
-                Note n; n.pitch = m.pitch; n.velocity = o.vel; n.start = std::round (std::fmod (o.pos, (double) len) * 4.0) / 4.0;
-                n.length = jmax (0.25, std::round ((m.pos - o.pos) * 4.0) / 4.0);
-                fresh.push_back (n); open.erase (m.pitch);
-            }
+            const auto key = std::make_pair (m.channel, m.pitch);
+            if (m.on) { if (open.count (key)) close (open[key], m.pos); open[key] = m; }
+            else if (open.count (key)) { close (open[key], m.pos); open.erase (key); }
         }
-        if (fresh.empty()) return;
+        for (auto& [k, o] : open) close (o, o.pos + 1.0);                 // still held when recording stopped
+        int total = 0; for (auto& [c, v] : fresh) total += (int) v.size();
+        if (total == 0) return;
         st.checkpoint();
-        st.edit ([&] (Project&) { auto& v = st.currentPattern().forChannel (ch); v.insert (v.end(), fresh.begin(), fresh.end()); });
-        if (st.notify) st.notify (String ((int) fresh.size()) + " MIDI notes recorded into " + st.currentPattern().name + ". Open the Piano Roll to edit them (Cmd+Q quantizes).");
+        st.edit ([&] (Project&) { for (auto& [c, v] : fresh) { auto& dst = st.currentPattern().forChannel (c); dst.insert (dst.end(), v.begin(), v.end()); } });
+        if (st.notify) st.notify (String (total) + " notes recorded into " + st.currentPattern().name + (fresh.size() > 1 ? " on " + String ((int) fresh.size()) + " channels" : String()) + ". Open the Piano Roll to edit them (Cmd+Q quantizes).");
     }
 
     // ------------------------------------------------------------ audio import
@@ -1089,7 +1097,7 @@ private:
     static void repaintAll (Component* c) { c->repaint(); for (auto* ch : c->getChildren()) repaintAll (ch); }
 
     // ------------------------------------------------------------ layouts
-    std::vector<FloatingPanel*> allPanels() { return { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel }; }
+    std::vector<FloatingPanel*> allPanels() { return { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel, &padsPanel }; }
     void saveLayout (const String& name)
     {
         auto x = std::make_unique<XmlElement> (name);
@@ -1614,7 +1622,8 @@ private:
     AudioEditor editor;
     FloatingPanel rackPanel { "Channel Rack", art::ChannelRack }, pianoPanel { "Piano Roll", art::PianoRoll }, mixerPanel { "Mixer", art::Mixer },
                   loopPanel { "Loop Starter", art::LoopStarter }, assistantPanel { "Zone Assistant", art::Assistant }, keysPanel { "Keyboard", art::PianoRoll }, editPanel { "Zone Edit - audio editor", art::Wave },
-                  livePanel { "Live Session", art::People };
+                  livePanel { "Live Session", art::People }, padsPanel { "Drum Pads", art::ChannelRack };
+    DrumPads pads { st };
     CollabClient collab { st };
     CollabPanel collabPanel { st, collab };
     PeopleDots peopleDots { collab };

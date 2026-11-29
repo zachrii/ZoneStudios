@@ -64,6 +64,13 @@ public:
             if (c.type == InstType::Sampler) loadSample (c.samplePath, smp, rate);
             auto inst = makeInstrument (c, smp, rate);
             inst->prepare (sampleRate);
+            if (auto* si = dynamic_cast<SamplerInstrument*> (inst.get()))
+                for (auto& ly : c.layers)
+                {
+                    std::shared_ptr<AudioBuffer<float>> lb; double lr = 44100;
+                    loadSample (ly.path, lb, lr);
+                    si->addLayer (lb, lr, ly);
+                }
             fresh.push_back (std::move (inst));
         }
         std::vector<int> chokes (fresh.size() + 1, -1);
@@ -136,6 +143,19 @@ public:
         if (n2 > 0) into.insert (into.end(), recordFifoData.begin() + s2, recordFifoData.begin() + s2 + n2);
         recordFifo.finishedRead (n1 + n2);
     }
+    // drum pads / computer keys: hit any channel (several at once), sample-accurate, recorded like MIDI
+    struct PadEv { int channel, pitch; float vel; bool on; };
+    void padHit (int channel, int pitch, float vel, bool on)
+    {
+        int s1, n1, s2, n2;
+        padFifo.prepareToWrite (1, s1, n1, s2, n2);
+        if (n1 + n2 == 0) return;
+        padData[(size_t) (n1 > 0 ? s1 : s2)] = { channel, pitch, vel, on };
+        padFifo.finishedWrite (1);
+    }
+    AbstractFifo padFifo { 256 };
+    std::array<PadEv, 256> padData {};
+
     struct MidiRec { double pos; int channel; int pitch; float vel; bool on; };
     void drainMidiRecording (std::vector<MidiRec>& into)
     {
@@ -395,7 +415,7 @@ private:
     }
 
     // schedule note on/offs for notes of one pattern between local steps [a, b)
-    struct On { int channel, pitch; float vel; bool slide; int offset; double length; float pan; };
+    struct On { int channel, pitch; float vel; bool slide; int offset; double length; float pan; float fine = 0, modX = 0.5f, modY = 0; };
     void collectNotes (const Pattern& pat, double a, double b, double blockStartSteps, double stepsPerSample, double clipEnd, std::vector<On>& ons)
     {
         const double plen = jmax (1, pat.lengthSteps);
@@ -416,7 +436,7 @@ private:
                         const double absSteps = blockStartSteps + (st - la);
                         if (absSteps >= clipEnd) continue;
                         if (nt.probability < 0.999f && random.nextFloat() > nt.probability) continue;   // step probability
-                        ons.push_back ({ c, nt.pitch, nt.velocity, nt.slide, (int) ((st - la) / stepsPerSample), jmin (nt.length, clipEnd - absSteps), nt.pan });
+                        ons.push_back ({ c, nt.pitch, nt.velocity, nt.slide, (int) ((st - la) / stepsPerSample), jmin (nt.length, clipEnd - absSteps), nt.pan, nt.fine, nt.modX, nt.modY });
                     }
                 }
             }
@@ -596,6 +616,30 @@ private:
                 }
             }
 
+        // ---------- pad hits
+        std::vector<PadEv> padEvs;
+        {
+            int s1, n1, s2, n2;
+            const int ready = padFifo.getNumReady();
+            if (ready > 0)
+            {
+                padFifo.prepareToRead (ready, s1, n1, s2, n2);
+                for (int i = 0; i < n1; ++i) padEvs.push_back (padData[(size_t) (s1 + i)]);
+                for (int i = 0; i < n2; ++i) padEvs.push_back (padData[(size_t) (s2 + i)]);
+                padFifo.finishedRead (n1 + n2);
+                midiActivity = 6;
+                if (recording && isPlaying && midiRecord)
+                    for (auto& p : padEvs)
+                    {
+                        int w1, m1, w2, m2;
+                        midiRecFifo.prepareToWrite (1, w1, m1, w2, m2);
+                        if (m1 + m2 == 0) break;
+                        midiRecData[(size_t) (m1 > 0 ? w1 : w2)] = { pos0, p.channel, p.pitch, p.vel, p.on };
+                        midiRecFifo.finishedWrite (1);
+                    }
+            }
+        }
+
         // ---------- instruments: render in segments split at events
         const int mp = (int) std::round (masterPitch.load());
         // choke groups: a note on one channel cuts the others in its group, at the exact sample it starts
@@ -612,23 +656,25 @@ private:
         };
         for (auto& o : ons) if (o.channel < numInst && channelAudible (o.channel)) chokeFrom (o.channel, jlimit (0, n - 1, o.offset));
         if (live0 >= 0 && live0 < numInst) for (auto& e : liveEvs) if (e.on) chokeFrom (live0, jlimit (0, n - 1, e.off));
+        for (auto& p : padEvs) if (p.on && isPositiveAndBelow (p.channel, numInst)) chokeFrom (p.channel, 0);
         for (int c = 0; c < (int) instruments.size() && c < (int) project.channels.size(); ++c)
         {
             auto& ch = project.channels[(size_t) c];
             chanBuf.clear (0, n);
             float* L = chanBuf.getWritePointer (0);
             float* R = chanBuf.getWritePointer (1);
-            struct Ev { int off; bool on; int pitch; float vel; bool slide; float pan; };
+            struct Ev { int off; bool on; int pitch; float vel; bool slide; float pan; float fine = 0, modX = 0.5f, modY = 0; };
             std::vector<Ev> evs;
             for (auto& o : ons)
                 if (o.channel == c)
                 {
                     const int off = jlimit (0, n - 1, o.offset);
-                    evs.push_back ({ off, true, o.pitch + mp, o.vel, o.slide, o.pan });
+                    evs.push_back ({ off, true, o.pitch + mp, o.vel, o.slide, o.pan, o.fine, o.modX, o.modY });
                     const int lenS = jmax (1, (int) (o.length / stepsPerSample));
                     pendingOffs.push_back ({ c, o.pitch + mp, off + lenS });
                 }
             if (c == live0) for (auto& e : liveEvs) evs.push_back ({ jlimit (0, n - 1, e.off), e.on, e.pitch + mp, e.vel, false, 0.0f });
+            for (auto& p : padEvs) if (p.channel == c) evs.push_back ({ 0, p.on, p.pitch + mp, p.vel, false, 0.0f });
             for (auto& po : pendingOffs)
                 if (po.channel == c && po.samplesLeft < n) evs.push_back ({ jmax (0, po.samplesLeft), false, po.pitch, 0, false, 0.0f });
             std::stable_sort (evs.begin(), evs.end(), [] (const Ev& x, const Ev& y) { return x.off < y.off || (x.off == y.off && ! x.on && y.on); });
@@ -646,7 +692,7 @@ private:
                     inst.choke(); choked = true;
                 }
                 if (e.off > cursor) { inst.render (L + cursor, R + cursor, e.off - cursor); cursor = e.off; }
-                if (e.on) { if (channelAudible (c)) { inst.nextPan = e.pan; inst.noteOn (e.pitch, e.vel, e.slide); } }
+                if (e.on) { if (channelAudible (c)) { inst.nextPan = e.pan; inst.nextFine = e.fine; inst.nextModX = e.modX; inst.nextModY = e.modY; inst.noteOn (e.pitch, e.vel, e.slide); inst.nextFine = 0; inst.nextModX = 0.5f; inst.nextModY = 0; } }
                 else inst.noteOff (e.pitch);
             }
             if (! choked) { if (chokeOff > cursor) { inst.render (L + cursor, R + cursor, chokeOff - cursor); cursor = chokeOff; } inst.choke(); }
