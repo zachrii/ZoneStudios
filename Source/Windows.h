@@ -318,7 +318,8 @@ public:
     {
         auto a = ws.getLocalBounds();
         const bool horiz = s == DockSide::Left || s == DockSide::Right;
-        sides[(int) s].size = jlimit (120, jmax (140, (int) ((horiz ? a.getWidth() : a.getHeight()) * 0.75f)), px);
+        const int full = horiz ? a.getWidth() : a.getHeight();
+        sides[(int) s].size = full > 0 ? jlimit (120, jmax (140, (int) (full * 0.75f)), px) : jmax (120, px);
         layout();
     }
 

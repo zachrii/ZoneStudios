@@ -1081,7 +1081,7 @@ public:
     void paint (Graphics& g) override
     {
         g.fillAll (col::bg);
-        ColourGradient gr (Colour (0xff2a070c), 0, 0, col::bg, 0, 80, false);
+        ColourGradient gr (tok::surface3, 0, 0, col::bg, 0, 80, false);
         g.setGradientFill (gr); g.fillRect (0, 0, getWidth(), 80);
         g.setColour (col::accent); g.setFont (zfont (22.0f, true));
         g.drawText (fx.title.toUpperCase(), 16, 10, getWidth() - 140, 30, Justification::centredLeft);
@@ -1123,15 +1123,15 @@ private:
     void paintAnalyser (Graphics& g, Rectangle<int> area)
     {
         auto r = area.toFloat();
-        g.setColour (Colour (0xff070102)); g.fillRoundedRectangle (r, 6);
-        g.setColour (Colour (0xff2a0c10)); g.drawRoundedRectangle (r, 6, 1);
+        g.setColour (tok::surface0); g.fillRoundedRectangle (r, 6);
+        g.setColour (tok::surface3); g.drawRoundedRectangle (r, 6, 1);
         const double sr = analyser->getRate();
         if (auto* sp = dynamic_cast<SpectrumFX*> (analyser))
         {
             for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 })
             {
                 const float x = r.getX() + (float) (std::log (f / 20.0) / std::log (1000.0)) * r.getWidth();
-                g.setColour (Colour (0xff1e080b)); g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
+                g.setColour (tok::surface3); g.drawVerticalLine ((int) x, r.getY(), r.getBottom());
                 g.setColour (col::dim); g.setFont (zfont (9.5f)); g.drawText (f >= 1000 ? String (f / 1000, 0) + "k" : String ((int) f), (int) x + 2, (int) r.getBottom() - 14, 30, 12, Justification::centredLeft);
             }
             Path p; bool first = true;
@@ -1165,7 +1165,7 @@ private:
             g.setColour (col::dim); g.setFont (zfont (13.0f));
             g.drawText (detectedHz > 20 ? String (detectedHz, 1) + " Hz   " + (cents >= 0 ? "+" : "") + String (cents, 0) + " cents" : String ("play a single note"), r.removeFromTop (24).toNearestInt(), Justification::centred);
             auto bar = r.reduced (30, 20).withHeight (16);
-            g.setColour (Colour (0xff1a0608)); g.fillRoundedRectangle (bar, 4);
+            g.setColour (tok::surface2); g.fillRoundedRectangle (bar, 4);
             g.setColour (col::bone); g.fillRect (bar.getCentreX() - 1, bar.getY() - 4, 2.0f, bar.getHeight() + 8);
             if (detectedHz > 20) { const float x = bar.getCentreX() + cents / 50.0f * bar.getWidth() * 0.5f; g.setColour (std::abs (cents) < 5 ? col::good : col::accent); g.fillEllipse (x - 7, bar.getCentreY() - 7, 14, 14); }
         }

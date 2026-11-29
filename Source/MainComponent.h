@@ -34,9 +34,9 @@ struct TempoDisplay : public Component
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff0a0203)); g.fillRoundedRectangle (r, 4);
-        g.setColour (Colour (0xff3a1016)); g.drawRoundedRectangle (r.reduced (0.5f), 4, 1);
-        g.setColour (Colour (0xffff3a3a)); g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 17.0f, Font::bold)));
+        g.setColour (tok::surface0); g.fillRoundedRectangle (r, 4);
+        g.setColour (tok::border); g.drawRoundedRectangle (r.reduced (0.5f), 4, 1);
+        g.setColour (tok::text); g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 17.0f, Font::bold)));
         g.drawText (String (st.project.bpm, 3), r.toNearestInt().withTrimmedRight (6), Justification::centredRight);
         g.setColour (col::dim); g.setFont (zfont (9.0f, true)); g.drawText ("BPM", r.toNearestInt().withTrimmedLeft (5), Justification::centredLeft);
     }
@@ -116,7 +116,7 @@ struct Scope : public Component
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff070102)); g.fillRoundedRectangle (r, 3);
+        g.setColour (tok::surface0); g.fillRoundedRectangle (r, 3);
         st.engine.readScope (data);
         Path p; const float mid = r.getCentreY();
         for (size_t i = 0; i < data.size(); i += 4)
@@ -126,7 +126,7 @@ struct Scope : public Component
             if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
         }
         g.setColour (col::accent); g.strokePath (p, PathStrokeType (1.2f));
-        g.setColour (Colour (0xff3a1016)); g.drawRoundedRectangle (r.reduced (0.5f), 3, 1);
+        g.setColour (tok::border); g.drawRoundedRectangle (r.reduced (0.5f), 3, 1);
     }
     AppState& st; std::vector<float> data;
 };
@@ -150,7 +150,7 @@ struct CpuRam : public Component
         const float cpu = (float) jlimit (0.0, 1.0, st.deviceManager.getCpuUsage());
         auto bar = [&] (Rectangle<float> b, float v, const String& label)
         {
-            g.setColour (Colour (0xff0a0203)); g.fillRect (b);
+            g.setColour (tok::surface0); g.fillRect (b);
             g.setColour (v > 0.75f ? col::ember : col::accent); g.fillRect (b.withWidth (b.getWidth() * v));
             g.setColour (col::text); g.setFont (zfont (9.5f, true)); g.drawText (label, b.toNearestInt().translated (b.getWidth() + 4, 0).withWidth (70), Justification::centredLeft);
         };
@@ -169,8 +169,8 @@ struct PatSongSwitch : public Component
     {
         auto r = getLocalBounds().toFloat().reduced (1);
         const bool song = st.engine.songMode.load();
-        g.setColour (Colour (0xff0a0203)); g.fillRoundedRectangle (r, 4);
-        g.setColour (song ? col::accent : Colour (0xff3a1016)); g.drawRoundedRectangle (r, 4, 1.2f);
+        g.setColour (tok::surface0); g.fillRoundedRectangle (r, 4);
+        g.setColour (song ? col::accent : tok::border); g.drawRoundedRectangle (r, 4, 1.2f);
         auto top = r.removeFromTop (r.getHeight() * 0.5f);
         g.setFont (zfont (10.5f, true));
         g.setColour (song ? col::dim : col::accent); g.drawText ("PAT", top.toNearestInt(), Justification::centred);
@@ -193,16 +193,16 @@ public:
         kb.setKeyPressBaseOctave (5);
         kb.setColour (MidiKeyboardComponent::keyDownOverlayColourId, col::accent);
         kb.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, col::accent.withAlpha (0.3f));
-        kb.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffdccbc5));
-        kb.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff140405));
-        kb.setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff3a1016));
+        kb.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffd9dde2));
+        kb.setColour (MidiKeyboardComponent::blackNoteColourId, tok::surface2);
+        kb.setColour (MidiKeyboardComponent::keySeparatorLineColourId, tok::border);
         kb.setColour (MidiKeyboardComponent::shadowColourId, Colour (0x44000000));
         setHelp (kb, "Play the selected channel. Click here, then use your computer keys: A S D F G H J K = white keys, W E T Y U = black keys, Z / X = octave down / up.");
         state.addListener (this);
     }
     ~KeyboardPanel() override { state.removeListener (this); }
     void resized() override { kb.setBounds (getLocalBounds().reduced (4)); }
-    void paint (Graphics& g) override { g.fillAll (Colour (0xff0b0304)); }
+    void paint (Graphics& g) override { g.fillAll (tok::surface0); }
     void focusKeys() { kb.grabKeyboardFocus(); }
 private:
     void handleNoteOn (MidiKeyboardState*, int ch, int note, float vel) override
@@ -267,16 +267,15 @@ public:
     }
     void paint (Graphics& g) override
     {
-        g.fillAll (Colours::black.withAlpha (0.85f));
+        g.fillAll (Colours::black.withAlpha (0.72f));
         auto card = cardRect();
-        g.setColour (Colour (0xff0c0304)); g.fillRoundedRectangle (card.toFloat(), 14.0f);
-        g.saveState(); g.reduceClipRegion (card); art::paintBackdrop (g, card.toFloat(), 1.2f); g.restoreState();
-        g.setColour (col::accent); g.drawRoundedRectangle (card.toFloat().reduced (0.5f), 14.0f, 2.0f);
+        tok::popupShadow().drawForRectangle (g, card);
+        g.setColour (tok::surface1); g.fillRoundedRectangle (card.toFloat(), tok::radiusLg);
+        g.setColour (tok::border); g.drawRoundedRectangle (card.toFloat().reduced (0.5f), tok::radiusLg, 1.0f);
         auto r = card.reduced (36, 22);
-        art::drawEmblem (g, r.removeFromTop (70).removeFromLeft (70).toFloat());
-        art::drawLogo (g, Rectangle<float> ((float) card.getX() + 116, (float) card.getY() + 26, 420, 60));
-        art::drawEye (g, Rectangle<float> ((float) card.getRight() - 150, (float) card.getY() + 30, 110, 46));
-        g.setColour (col::bone); g.setFont (zfont (14.0f));
+        art::drawEmblem (g, r.removeFromTop (70).removeFromLeft (54).withSizeKeepingCentre (44, 44).toFloat());
+        art::drawLogo (g, Rectangle<float> ((float) card.getX() + 100, (float) card.getY() + 30, 420, 56));
+        g.setColour (tok::textMuted); g.setFont (tok::font (14.0f));
         g.drawText ("Make your first beat in minutes. Pick a starting point:", card.getX() + 36, card.getY() + 100, 600, 22, Justification::centredLeft);
         for (int i = 0; i < buttons.size(); ++i)
         {
@@ -534,32 +533,32 @@ public:
     {
         // top bar with scale texture
         auto top = getLocalBounds().removeFromTop (topH).toFloat();
-        ColourGradient gr (Colour (0xff2a0509), 0, 0, Colour (0xff0a0203), 0, top.getBottom(), false);
-        g.setGradientFill (gr); g.fillRect (top);
-        g.setTiledImageFill (art::tile (2), 0, 0, 0.22f); g.fillRect (top);
-        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRect (top.withTrimmedTop (topH * 0.5f));
-        art::drawEmblem (g, Rectangle<float> (6, 4, 52, 52));
-        art::drawLogo (g, Rectangle<float> (60, 6, 230, 46));
-        art::drawEye (g, Rectangle<float> (top.getRight() - 120, 10, 100, 40), 0.8f);
-        g.setColour (col::accent.withAlpha (0.55f)); g.drawHorizontalLine (topH - 1, 0, (float) getWidth());
-        g.setColour (Colour (0xff3a0e14)); g.drawHorizontalLine (rowH, 300, top.getRight() - 140);
-        // project name
-        g.setColour (col::dim); g.setFont (zfont (11.0f));
-        g.drawText (st.project.name + (st.dirty ? " *" : ""), 64, 56, 220, 16, Justification::centredLeft);
+        g.setColour (tok::surface2); g.fillRect (top);
+        g.setColour (tok::surface1); g.fillRect (top.withTrimmedTop ((float) rowH));
+        g.setColour (tok::border); g.drawHorizontalLine (topH - 1, 0, (float) getWidth());
+        g.setColour (tok::border.withAlpha (0.6f)); g.drawHorizontalLine (rowH, 0, (float) getWidth());
+        art::drawEmblem (g, Rectangle<float> (14, 7, 22, 22));
+        art::drawLogo (g, Rectangle<float> (44, 4, 200, 28), true);
+        // project name (row 2, left)
+        g.setColour (tok::text); g.setFont (tok::font (tok::fsBody, true));
+        g.drawText (st.project.name, 16, rowH + 6, 200, 18, Justification::centredLeft, true);
+        g.setColour (st.dirty ? col::accent : tok::textFaint); g.setFont (tok::font (tok::fsCaption));
+        g.drawText (st.dirty ? "Unsaved changes" : "Saved", 16, rowH + 24, 200, 14, Justification::centredLeft);
         // hint panel (like FL's hint bar)
         auto hr = hintArea().toFloat();
-        g.setColour (Colour (0xff0a0203)); g.fillRoundedRectangle (hr, 4);
-        g.setColour (Colour (0xff3a1016)); g.drawRoundedRectangle (hr.reduced (0.5f), 4, 1);
-        art::drawEmblem (g, hr.removeFromLeft (hr.getHeight()).reduced (4));
-        const String text = platformText (hoverHelp.isNotEmpty() ? hoverHelp : (hint.isNotEmpty() ? hint : String ("Hover anything to see what it does.  Space = play   F5-F9 = windows")));
-        g.setColour (hoverHelp.isNotEmpty() || hint.isNotEmpty() ? col::bone : col::dim); g.setFont (zfont (11.5f));
-        g.drawFittedText ((hoverHelp.isEmpty() && hint.isEmpty() ? String ("Zone Studios\n") : String()) + text, hr.reduced (4, 2).toNearestInt(), Justification::centredLeft, 2);
-        // bottom bar
+        g.setColour (tok::surface0); g.fillRoundedRectangle (hr, tok::radiusSm);
+        g.setColour (tok::border); g.drawRoundedRectangle (hr.reduced (0.5f), tok::radiusSm, 1);
+        const String text = platformText (hoverHelp.isNotEmpty() ? hoverHelp : (hint.isNotEmpty() ? hint : String ("Hover anything to see what it does.  Space = play   F5-F9 = windows   Cmd+` = next window")));
+        g.setColour (hoverHelp.isNotEmpty() || hint.isNotEmpty() ? tok::text : tok::textFaint); g.setFont (tok::font (tok::fsSmall));
+        g.drawFittedText (text, hr.reduced (8, 2).toNearestInt(), Justification::centredLeft, 2);
+        // bottom status bar
         auto bot = getLocalBounds().removeFromBottom (botH);
-        g.setColour (Colour (0xff080203)); g.fillRect (bot);
-        g.setColour (Colour (0xff3a0e14)); g.drawHorizontalLine (bot.getY(), 0, (float) getWidth());
-        g.setColour (col::accent.withAlpha (0.8f)); g.setFont (zfont (12.0f, true));
-        g.drawText ("Z O N E      S T U D I O S", bot, Justification::centred);
+        g.setColour (tok::surface2); g.fillRect (bot);
+        g.setColour (tok::border); g.drawHorizontalLine (bot.getY(), 0, (float) getWidth());
+        g.setColour (tok::textFaint); g.setFont (tok::font (tok::fsCaption));
+        const String ws = currentWorkspace.isNotEmpty() ? "Workspace: " + currentWorkspace : String ("Workspace: custom");
+        g.drawText (ws + "     " + String (st.engine.getSampleRate() / 1000.0, 1) + " kHz  |  " + String (st.engine.getBlockSize()) + " samples", bot.reduced (12, 0), Justification::centredLeft);
+        g.drawText ("Zone Studios", bot.reduced (12, 0), Justification::centredRight);
         // metronome / monitoring state
         metroB.setToggleState (st.engine.metronome, dontSendNotification);
         micB.setToggleState (st.engine.monitorInput, dontSendNotification);
@@ -569,7 +568,7 @@ public:
     {
         auto r = getLocalBounds();
         auto top = r.removeFromTop (topH);
-        auto row1 = top.removeFromTop (rowH).withTrimmedLeft (296).withTrimmedRight (130);
+        auto row1 = top.removeFromTop (rowH).withTrimmedLeft (236).withTrimmedRight (16);
         menuBar.setBounds (row1.removeFromLeft (420).reduced (0, 6));
         row1.removeFromLeft (8);
         patSong.setBounds (row1.removeFromLeft (44).reduced (0, 3));

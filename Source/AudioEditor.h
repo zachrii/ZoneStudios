@@ -44,7 +44,7 @@ public:
     // ------------------------------------------------------------ painting
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff080203));
+        g.fillAll (tok::surface0);
         auto* a = cur();
         auto info = getLocalBounds().withTrimmedTop (toolH).removeFromTop (20);
         g.setColour (col::dim); g.setFont (zfont (11.5f));
@@ -55,7 +55,7 @@ public:
         if (bpm > 0) t << "   |   " << String (bpm, 1) << " BPM";
         g.drawText (t, info.reduced (8, 0), Justification::centredLeft);
         auto w = waveRect();
-        g.setColour (Colour (0xff0c0304)); g.fillRect (w);
+        g.setColour (tok::surface1); g.fillRect (w);
         if (specB.getToggleState()) paintSpectrogram (g, w, *a);
         else
         {
@@ -63,7 +63,7 @@ public:
             for (int c = 0; c < chs; ++c)
             {
                 auto lane = w.withHeight (w.getHeight() / chs).translated (0, c * w.getHeight() / chs);
-                g.setColour (Colour (0xff1c070a)); g.drawHorizontalLine (lane.getCentreY(), (float) lane.getX(), (float) lane.getRight());
+                g.setColour (tok::surface2); g.drawHorizontalLine (lane.getCentreY(), (float) lane.getX(), (float) lane.getRight());
                 const float* d = a->buffer.getReadPointer (c);
                 for (int x = 0; x < lane.getWidth(); ++x)
                 {

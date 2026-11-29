@@ -74,11 +74,23 @@ namespace col
         return c[i % 8];
     }
 }
-namespace tok { inline Colour& accent = col::accent; inline Colour accentSoft() { return col::accent.withAlpha (0.16f); } }
+namespace tok
+{
+    inline Colour& accent = col::accent;
+    inline Colour accentSoft() { return col::accent.withAlpha (0.16f); }
+    // text drawn on an accent fill: white on dark accents, near-black on light ones (green, amber) - always readable
+    inline double luminance (Colour c) { auto f = [] (float v) { return v <= 0.03928f ? v / 12.92 : std::pow ((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f (c.getFloatRed()) + 0.7152 * f (c.getFloatGreen()) + 0.0722 * f (c.getFloatBlue()); }
+    inline Colour onAccent()
+    {
+        const Colour dark (0xff111316);
+        const double a = luminance (col::accent), w = 1.05 / (a + 0.05), d = (a + 0.05) / (luminance (dark) + 0.05);
+        return w >= 4.0 || w >= d ? textOnAccent : dark;      // prefer white; switch to dark text when white would be hard to read
+    }
+}
 
 inline Font zfont (float size, bool bold = false)
 {
-    return Font (FontOptions (size, bold ? Font::bold : Font::plain));
+    return tok::font (size, bold);
 }
 
 // Eases a value towards a target the same way at any frame rate (scrolling, zooming). Settings: "Smooth scrolling".
@@ -146,84 +158,108 @@ public:
     ZoneLAF() { setupColours(); }
     void setupColours()
     {
-        setColour (ResizableWindow::backgroundColourId, col::bg);
-        setColour (DocumentWindow::textColourId, col::text);
-        setColour (Label::textColourId, col::text);
-        setColour (TextButton::buttonColourId, col::raised);
+        setColour (ResizableWindow::backgroundColourId, tok::surface0);
+        setColour (DocumentWindow::textColourId, tok::text);
+        setColour (Label::textColourId, tok::text);
+        setColour (TextButton::buttonColourId, tok::surface3);
         setColour (TextButton::buttonOnColourId, col::accent);
-        setColour (TextButton::textColourOffId, col::text);
-        setColour (TextButton::textColourOnId, Colours::black);
-        setColour (ComboBox::backgroundColourId, col::raised);
-        setColour (ComboBox::textColourId, col::text);
-        setColour (ComboBox::outlineColourId, col::line);
-        setColour (ComboBox::arrowColourId, col::accent);
-        setColour (PopupMenu::backgroundColourId, col::panel);
-        setColour (PopupMenu::textColourId, col::text);
-        setColour (PopupMenu::headerTextColourId, col::accent);
-        setColour (PopupMenu::highlightedBackgroundColourId, col::accent);
-        setColour (PopupMenu::highlightedTextColourId, Colours::black);
-        setColour (Slider::textBoxTextColourId, col::text);
+        setColour (TextButton::textColourOffId, tok::text);
+        setColour (TextButton::textColourOnId, tok::onAccent());
+        setColour (ComboBox::backgroundColourId, tok::surface3);
+        setColour (ComboBox::textColourId, tok::text);
+        setColour (ComboBox::outlineColourId, tok::border);
+        setColour (ComboBox::arrowColourId, tok::textMuted);
+        setColour (PopupMenu::backgroundColourId, tok::surface2);
+        setColour (PopupMenu::textColourId, tok::text);
+        setColour (PopupMenu::headerTextColourId, tok::textFaint);
+        setColour (PopupMenu::highlightedBackgroundColourId, tok::surface4);
+        setColour (PopupMenu::highlightedTextColourId, tok::text);
+        setColour (Slider::textBoxTextColourId, tok::text);
         setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
         setColour (Slider::textBoxBackgroundColourId, Colours::transparentBlack);
         setColour (Slider::thumbColourId, col::accent);
         setColour (Slider::trackColourId, col::accent);
-        setColour (Slider::backgroundColourId, col::line);
-        setColour (ScrollBar::thumbColourId, col::line.brighter (0.4f));
-        setColour (TextEditor::backgroundColourId, col::bg);
-        setColour (TextEditor::textColourId, col::text);
-        setColour (TextEditor::outlineColourId, col::line);
+        setColour (Slider::backgroundColourId, tok::border);
+        setColour (ScrollBar::thumbColourId, tok::borderStrong);
+        setColour (TextEditor::backgroundColourId, tok::surface0);
+        setColour (TextEditor::textColourId, tok::text);
+        setColour (TextEditor::outlineColourId, tok::border);
         setColour (TextEditor::focusedOutlineColourId, col::accent);
-        setColour (AlertWindow::backgroundColourId, col::panel);
-        setColour (AlertWindow::textColourId, col::text);
-        setColour (AlertWindow::outlineColourId, col::accent);
-        setColour (ListBox::backgroundColourId, col::panel);
-        setColour (ListBox::textColourId, col::text);
-        setColour (TableHeaderComponent::backgroundColourId, col::raised);
-        setColour (TableHeaderComponent::textColourId, col::text);
-        setColour (TooltipWindow::backgroundColourId, col::panel);
-        setColour (TooltipWindow::textColourId, col::text);
-        setColour (TooltipWindow::outlineColourId, col::accent);
-        setColour (ToggleButton::textColourId, col::text);
+        setColour (TextEditor::highlightColourId, col::accent.withAlpha (0.35f));
+        setColour (CaretComponent::caretColourId, col::accent);
+        setColour (AlertWindow::backgroundColourId, tok::surface1);
+        setColour (AlertWindow::textColourId, tok::text);
+        setColour (AlertWindow::outlineColourId, tok::border);
+        setColour (ListBox::backgroundColourId, tok::surface1);
+        setColour (ListBox::textColourId, tok::text);
+        setColour (TreeView::backgroundColourId, tok::surface1);
+        setColour (TreeView::selectedItemBackgroundColourId, tok::surface3);
+        setColour (TableHeaderComponent::backgroundColourId, tok::surface2);
+        setColour (TableHeaderComponent::textColourId, tok::textMuted);
+        setColour (TableHeaderComponent::outlineColourId, tok::border);
+        setColour (TooltipWindow::backgroundColourId, tok::surface3);
+        setColour (TooltipWindow::textColourId, tok::text);
+        setColour (TooltipWindow::outlineColourId, tok::borderStrong);
+        setColour (ToggleButton::textColourId, tok::text);
         setColour (ToggleButton::tickColourId, col::accent);
         setColour (ProgressBar::foregroundColourId, col::accent);
-        setColour (ProgressBar::backgroundColourId, col::raised);
+        setColour (ProgressBar::backgroundColourId, tok::surface3);
+        setColour (HyperlinkButton::textColourId, col::accent);
+        setColour (GroupComponent::outlineColourId, tok::border);
+        setColour (GroupComponent::textColourId, tok::textMuted);
+        setColour (TabbedButtonBar::tabOutlineColourId, tok::border);
+        setColour (TabbedButtonBar::frontOutlineColourId, col::accent);
+        setColour (MidiKeyboardComponent::keyDownOverlayColourId, col::accent.withAlpha (0.6f));
     }
 
-    Font getTextButtonFont (TextButton&, int h) override { return zfont (jmin (14.0f, h * 0.5f), true); }
-    Font getComboBoxFont (ComboBox&) override { return zfont (13.5f, true); }
-    Font getPopupMenuFont() override { return zfont (14.0f); }
+    Font getTextButtonFont (TextButton&, int h) override { return tok::font (jmin (tok::fsBody, h * 0.48f), true); }
+    Font getComboBoxFont (ComboBox&) override { return tok::font (tok::fsBody); }
+    Font getPopupMenuFont() override { return tok::font (tok::fsBody + 0.5f); }
     Font getLabelFont (Label& l) override { return l.getFont(); }
+    Font getAlertWindowTitleFont() override { return tok::font (tok::fsHeading, true); }
+    Font getAlertWindowMessageFont() override { return tok::font (tok::fsBody); }
+    Font getAlertWindowFont() override { return tok::font (tok::fsBody); }
 
+    static void focusRing (Graphics& g, Component& c, Rectangle<float> r, float radius)
+    {
+        if (c.hasKeyboardFocus (false) && c.isShowing()) { g.setColour (col::accent.withAlpha (0.9f)); g.drawRoundedRectangle (r.expanded (1.0f), radius + 1.0f, tok::focusRing); }
+    }
+
+    // buttons: neutral raised surface, accent fill only when "on"
     void drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down) override
     {
         auto r = b.getLocalBounds().toFloat().reduced (0.5f);
         const bool on = b.getToggleState();
-        Colour c = on ? col::accent : col::raised;
-        if (! on && over) c = c.brighter (0.15f);
-        if (down) c = c.darker (0.2f);
-        g.setColour (c);
-        g.fillRoundedRectangle (r, 5.0f);
-        g.setColour (on ? col::accent.brighter (0.2f) : col::line);
-        g.drawRoundedRectangle (r, 5.0f, 1.0f);
+        Colour c = on ? col::accent : tok::surface3;
+        if (! b.isEnabled()) c = tok::surface2;
+        else if (down) c = on ? col::accent.darker (0.2f) : tok::surface2;
+        else if (over) c = on ? col::accent.brighter (0.08f) : tok::surface4;
+        g.setColour (c); g.fillRoundedRectangle (r, tok::radiusSm);
+        g.setColour (on ? col::accent.brighter (0.15f) : (over ? tok::borderStrong : tok::border));
+        g.drawRoundedRectangle (r, tok::radiusSm, 1.0f);
+        focusRing (g, b, r, tok::radiusSm);
     }
-
     void drawButtonText (Graphics& g, TextButton& b, bool, bool) override
     {
-        g.setColour (b.getToggleState() ? Colours::black : (b.isEnabled() ? col::text : col::dim));
+        g.setColour (b.getToggleState() ? tok::onAccent() : (b.isEnabled() ? tok::text : tok::textFaint));
         g.setFont (getTextButtonFont (b, b.getHeight()));
-        g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 0), Justification::centred, 1);
+        g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (6, 0), Justification::centred, 1);
     }
 
-    void drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox&) override
+    void drawComboBox (Graphics& g, int w, int h, bool down, int, int, int, int, ComboBox& box) override
     {
         auto r = Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
-        g.setColour (col::raised); g.fillRoundedRectangle (r, 5.0f);
-        g.setColour (col::line); g.drawRoundedRectangle (r, 5.0f, 1.0f);
+        const bool over = box.isMouseOver (true);
+        g.setColour (down ? tok::surface2 : (over ? tok::surface4 : tok::surface3)); g.fillRoundedRectangle (r, tok::radiusSm);
+        g.setColour (over ? tok::borderStrong : tok::border); g.drawRoundedRectangle (r, tok::radiusSm, 1.0f);
         Path p; const float ax = (float) w - 12.0f, ay = h * 0.5f;
-        p.addTriangle (ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3);
-        g.setColour (col::accent); g.fillPath (p);
+        p.startNewSubPath (ax - 3.5f, ay - 1.5f); p.lineTo (ax, ay + 2.0f); p.lineTo (ax + 3.5f, ay - 1.5f);
+        g.setColour (tok::textMuted); g.strokePath (p, PathStrokeType (1.4f, PathStrokeType::curved, PathStrokeType::rounded));
+        focusRing (g, box, r, tok::radiusSm);
     }
+    void positionComboBoxText (ComboBox& box, Label& l) override { l.setBounds (6, 1, box.getWidth() - 24, box.getHeight() - 2); l.setFont (getComboBoxFont (box)); }
 
+    // knobs: thin track ring, value arc in the accent, a flat cap with a pointer line
     void drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& s) override
     {
         auto b = Rectangle<int> (x, y, w, h).toFloat().reduced (2.0f);
@@ -231,64 +267,180 @@ public:
         const float ang = a0 + pos * (a1 - a0);
         const bool bip = (bool) s.getProperties().getWithDefault ("bipolar", false);
         const float from = bip ? (a0 + a1) * 0.5f : a0;
-        Path track; track.addCentredArc (cx, cy, r - 2, r - 2, 0, a0, a1, true);
-        g.setColour (col::line); g.strokePath (track, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        const float ring = jmax (2.0f, r * 0.14f);
+        Path track; track.addCentredArc (cx, cy, r - ring * 0.5f, r - ring * 0.5f, 0, a0, a1, true);
+        g.setColour (tok::border); g.strokePath (track, PathStrokeType (ring, PathStrokeType::curved, PathStrokeType::rounded));
         if (std::abs (ang - from) > 0.01f)
         {
-            Path v; v.addCentredArc (cx, cy, r - 2, r - 2, 0, jmin (from, ang), jmax (from, ang), true);
-            g.setColour (col::accent); g.strokePath (v, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+            Path v; v.addCentredArc (cx, cy, r - ring * 0.5f, r - ring * 0.5f, 0, jmin (from, ang), jmax (from, ang), true);
+            g.setColour (s.isEnabled() ? col::accent : tok::textFaint); g.strokePath (v, PathStrokeType (ring, PathStrokeType::curved, PathStrokeType::rounded));
         }
-        g.setColour (col::raised); g.fillEllipse (cx - r + 6, cy - r + 6, (r - 6) * 2, (r - 6) * 2);
-        g.setColour (col::accent);
-        g.drawLine (cx + (r - 13) * 0.3f * std::sin (ang), cy - (r - 13) * 0.3f * std::cos (ang),
-                    cx + (r - 7) * std::sin (ang), cy - (r - 7) * std::cos (ang), 2.0f);
+        const float capR = r - ring - 2.0f;
+        if (capR > 2.0f)
+        {
+            g.setColour (s.isMouseOverOrDragging() ? tok::surface4 : tok::surface3); g.fillEllipse (cx - capR, cy - capR, capR * 2, capR * 2);
+            g.setColour (tok::borderStrong); g.drawEllipse (cx - capR, cy - capR, capR * 2, capR * 2, 1.0f);
+            g.setColour (tok::text);
+            g.drawLine (cx + capR * 0.25f * std::sin (ang), cy - capR * 0.25f * std::cos (ang), cx + capR * 0.85f * std::sin (ang), cy - capR * 0.85f * std::cos (ang), jmax (1.5f, r * 0.08f));
+        }
+        if (s.hasKeyboardFocus (false)) { g.setColour (col::accent.withAlpha (0.8f)); g.drawEllipse (b.reduced (-1.0f), tok::focusRing * 0.75f); }
     }
 
+    // faders / sliders: a slim track, accent fill, neutral cap
     void drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle st, Slider& s) override
     {
+        const bool over = s.isMouseOverOrDragging();
         if (st == Slider::LinearVertical)
         {
             const float cx = x + w * 0.5f;
-            g.setColour (col::line); g.fillRoundedRectangle (cx - 2, (float) y, 4, (float) h, 2);
-            g.setColour (col::accent); g.fillRoundedRectangle (cx - 2, pos, 4, (float) (y + h) - pos, 2);
-            g.setColour (col::bone); g.fillRoundedRectangle (cx - 11, pos - 5, 22, 10, 3);
-            g.setColour (col::bg); g.drawLine (cx - 7, pos, cx + 7, pos, 1.5f);
+            g.setColour (tok::surface0); g.fillRoundedRectangle (cx - 2.5f, (float) y, 5, (float) h, 2.5f);
+            g.setColour (tok::border); g.drawRoundedRectangle (cx - 2.5f, (float) y, 5, (float) h, 2.5f, 1.0f);
+            g.setColour (col::accent.withAlpha (0.85f)); g.fillRoundedRectangle (cx - 1.5f, pos, 3, (float) (y + h) - pos, 1.5f);
+            auto cap = Rectangle<float> (cx - 12, pos - 6, 24, 12);
+            tok::popupShadow().drawForRectangle (g, cap.toNearestInt());
+            g.setColour (over ? Colour (0xffeceff2) : col::bone); g.fillRoundedRectangle (cap, 3);
+            g.setColour (tok::surface0); g.drawLine (cx - 7, pos, cx + 7, pos, 1.5f);
         }
         else
         {
             const float cy = y + h * 0.5f;
-            g.setColour (col::line); g.fillRoundedRectangle ((float) x, cy - 2, (float) w, 4, 2);
-            g.setColour (col::accent); g.fillRoundedRectangle ((float) x, cy - 2, pos - x, 4, 2);
-            g.setColour (col::bone); g.fillEllipse (pos - 6, cy - 6, 12, 12);
+            g.setColour (tok::surface0); g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5, 2.5f);
+            g.setColour (col::accent.withAlpha (0.85f)); g.fillRoundedRectangle ((float) x, cy - 1.5f, pos - x, 3, 1.5f);
+            g.setColour (over ? Colour (0xffeceff2) : col::bone); g.fillEllipse (pos - 6, cy - 6, 12, 12);
+            g.setColour (tok::surface0.withAlpha (0.6f)); g.drawEllipse (pos - 6, cy - 6, 12, 12, 1.0f);
         }
-        ignoreUnused (s);
+        if (s.hasKeyboardFocus (false)) { g.setColour (col::accent.withAlpha (0.7f)); g.drawRect (Rectangle<int> (x, y, w, h).toFloat(), 1.0f); }
     }
 
-    // menu bar (FILE EDIT ADD ...) in red caps like the mockup
+    // menu bar: quiet text, a soft pill on hover / open
     void drawMenuBarBackground (Graphics&, int, int, bool, MenuBarComponent&) override {}
-    int getMenuBarItemWidth (MenuBarComponent&, int, const String& text) override { return (int) GlyphArrangement::getStringWidth (zfont (13.0f, true), text) + 18; }
-    Font getMenuBarFont (MenuBarComponent&, int, const String&) override { return zfont (13.0f, true); }
+    int getMenuBarItemWidth (MenuBarComponent&, int, const String& text) override { return (int) GlyphArrangement::getStringWidth (tok::font (tok::fsBody), text.toLowerCase().substring (0, 1).toUpperCase() + text.toLowerCase().substring (1)) + 20; }
+    Font getMenuBarFont (MenuBarComponent&, int, const String&) override { return tok::font (tok::fsBody); }
     void drawMenuBarItem (Graphics& g, int w, int h, int, const String& text, bool over, bool open, bool, MenuBarComponent&) override
     {
-        if (over || open) { g.setColour (col::accent.withAlpha (0.25f)); g.fillRoundedRectangle (1.0f, 3.0f, w - 2.0f, h - 6.0f, 3.0f); }
-        g.setColour (over || open ? Colour (0xffff4a58) : Colour (0xffd8202e));
-        g.setFont (zfont (13.0f, true));
-        g.drawText (text, 0, 0, w, h, Justification::centred);
+        if (over || open) { g.setColour (open ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (2.0f, 4.0f, w - 4.0f, h - 8.0f, tok::radiusSm); }
+        g.setColour (over || open ? tok::text : tok::textMuted);
+        g.setFont (tok::font (tok::fsBody));
+        g.drawText (text.toLowerCase().substring (0, 1).toUpperCase() + text.toLowerCase().substring (1), 0, 0, w, h, Justification::centred);
     }
 
+    // popup menus
+    void drawPopupMenuBackground (Graphics& g, int w, int h) override
+    {
+        g.fillAll (tok::surface2);
+        g.setColour (tok::borderStrong); g.drawRect (0, 0, w, h, 1);
+    }
+    void drawPopupMenuItem (Graphics& g, const Rectangle<int>& area, bool isSeparator, bool isActive, bool isHighlighted, bool isTicked, bool hasSubMenu,
+                            const String& text, const String& shortcutKeyText, const Drawable* icon, const Colour* textColour) override
+    {
+        if (isSeparator) { g.setColour (tok::border); g.fillRect (area.reduced (8, 0).withHeight (1).withY (area.getCentreY())); return; }
+        auto r = area.reduced (4, 1);
+        if (isHighlighted && isActive) { g.setColour (tok::surface4); g.fillRoundedRectangle (r.toFloat(), tok::radiusSm); }
+        const Colour ink = ! isActive ? tok::textFaint : (textColour != nullptr ? *textColour : tok::text);
+        auto tickArea = r.removeFromLeft (22);
+        if (isTicked)
+        {
+            Path p; auto t = tickArea.toFloat().withSizeKeepingCentre (9, 9);
+            p.startNewSubPath (t.getX(), t.getCentreY()); p.lineTo (t.getX() + 3.5f, t.getBottom()); p.lineTo (t.getRight(), t.getY());
+            g.setColour (col::accent); g.strokePath (p, PathStrokeType (1.6f, PathStrokeType::curved, PathStrokeType::rounded));
+        }
+        else if (icon != nullptr) icon->drawWithin (g, tickArea.toFloat().reduced (4), RectanglePlacement::centred, 1.0f);
+        if (hasSubMenu)
+        {
+            auto a = r.removeFromRight (14).toFloat();
+            Path p; p.startNewSubPath (a.getCentreX() - 2, a.getCentreY() - 3.5f); p.lineTo (a.getCentreX() + 1.5f, a.getCentreY()); p.lineTo (a.getCentreX() - 2, a.getCentreY() + 3.5f);
+            g.setColour (tok::textMuted); g.strokePath (p, PathStrokeType (1.3f));
+        }
+        g.setFont (getPopupMenuFont());
+        if (shortcutKeyText.isNotEmpty())
+        {
+            g.setColour (tok::textFaint); g.setFont (tok::font (tok::fsSmall));
+            g.drawText (shortcutKeyText, r.withTrimmedRight (6), Justification::centredRight, true);
+            g.setFont (getPopupMenuFont());
+        }
+        g.setColour (ink);
+        g.drawFittedText (text, r.withTrimmedRight (shortcutKeyText.isNotEmpty() ? 90 : 4), Justification::centredLeft, 1);
+    }
+    void drawPopupMenuSectionHeader (Graphics& g, const Rectangle<int>& area, const String& name) override
+    {
+        g.setColour (tok::textFaint); g.setFont (tok::font (tok::fsCaption, true));
+        g.drawFittedText (name.toUpperCase(), area.reduced (26, 0), Justification::bottomLeft, 1);
+    }
+    void getIdealPopupMenuItemSize (const String& text, bool isSeparator, int standardHeight, int& w, int& h) override
+    {
+        if (isSeparator) { w = 50; h = 9; return; }
+        h = standardHeight > 0 ? standardHeight : 26;
+        w = (int) GlyphArrangement::getStringWidth (getPopupMenuFont(), text) + 60;
+    }
+    int getPopupMenuBorderSize() override { return 4; }
+
+    // scrollbars: slim, appear stronger on hover
+    void drawScrollbar (Graphics& g, ScrollBar&, int x, int y, int w, int h, bool vertical, int thumbStart, int thumbSize, bool over, bool down) override
+    {
+        Rectangle<float> t = vertical ? Rectangle<float> ((float) x, (float) thumbStart, (float) w, (float) thumbSize) : Rectangle<float> ((float) thumbStart, (float) y, (float) thumbSize, (float) h);
+        const float thick = over || down ? 7.0f : 5.0f;
+        t = vertical ? t.withSizeKeepingCentre (thick, t.getHeight() - 4) : t.withSizeKeepingCentre (t.getWidth() - 4, thick);
+        g.setColour (down ? tok::textMuted : (over ? tok::textFaint : tok::borderStrong)); g.fillRoundedRectangle (t, thick * 0.5f);
+    }
+    int getDefaultScrollbarWidth() override { return 11; }
+
+    // toggles: pill with an LED dot
     void drawToggleButton (Graphics& g, ToggleButton& b, bool over, bool) override
     {
         auto r = b.getLocalBounds().toFloat().reduced (1.0f);
         const bool on = b.getToggleState();
-        g.setColour (on ? col::accent.withAlpha (0.18f) : (over ? col::raised.brighter (0.1f) : col::raised));
-        g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
-        g.setColour (on ? col::accent : col::line);
-        g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
-        auto led = r.removeFromLeft (r.getHeight()).reduced (r.getHeight() * 0.33f);
-        g.setColour (on ? col::accent : col::line.brighter (0.4f)); g.fillEllipse (led);
-        g.setColour (on ? col::text : col::dim);
-        g.setFont (zfont (12.0f, true));
+        g.setColour (on ? tok::accentSoft() : (over ? tok::surface4 : tok::surface3));
+        g.fillRoundedRectangle (r, tok::radiusSm);
+        g.setColour (on ? col::accent.withAlpha (0.7f) : (over ? tok::borderStrong : tok::border));
+        g.drawRoundedRectangle (r, tok::radiusSm, 1.0f);
+        auto led = r.removeFromLeft (r.getHeight()).reduced (r.getHeight() * 0.34f);
+        g.setColour (on ? col::accent : tok::borderStrong); g.fillEllipse (led);
+        g.setColour (on ? tok::text : tok::textMuted);
+        g.setFont (tok::font (tok::fsSmall, true));
         g.drawFittedText (b.getButtonText(), r.toNearestInt().withTrimmedRight (6), Justification::centred, 1);
+        focusRing (g, b, b.getLocalBounds().toFloat().reduced (1.0f), tok::radiusSm);
+    }
+
+    // tooltips
+    Rectangle<int> getTooltipBounds (const String& tip, Point<int> pos, Rectangle<int> parent) override
+    {
+        const int w = jmin (360, (int) GlyphArrangement::getStringWidth (tok::font (tok::fsSmall), tip) + 20), lines = 1 + (int) GlyphArrangement::getStringWidth (tok::font (tok::fsSmall), tip) / 340;
+        const int h = 10 + lines * 16;
+        return Rectangle<int> (pos.x > parent.getCentreX() ? pos.x - (w + 12) : pos.x + 18, pos.y > parent.getCentreY() ? pos.y - (h + 8) : pos.y + 18, w, h).constrainedWithin (parent);
+    }
+    void drawTooltip (Graphics& g, const String& text, int w, int h) override
+    {
+        g.setColour (tok::surface3); g.fillRoundedRectangle (0, 0, (float) w, (float) h, tok::radiusSm);
+        g.setColour (tok::borderStrong); g.drawRoundedRectangle (0.5f, 0.5f, w - 1.0f, h - 1.0f, tok::radiusSm, 1.0f);
+        g.setColour (tok::text); g.setFont (tok::font (tok::fsSmall));
+        g.drawFittedText (text, Rectangle<int> (w, h).reduced (10, 4), Justification::centredLeft, 6);
+    }
+
+    // text fields
+    void fillTextEditorBackground (Graphics& g, int w, int h, TextEditor&) override { g.setColour (tok::surface0); g.fillRoundedRectangle (0, 0, (float) w, (float) h, tok::radiusSm); }
+    void drawTextEditorOutline (Graphics& g, int w, int h, TextEditor& t) override
+    {
+        if (! t.isEnabled()) return;
+        g.setColour (t.hasKeyboardFocus (true) && ! t.isReadOnly() ? col::accent : tok::border);
+        g.drawRoundedRectangle (0.5f, 0.5f, w - 1.0f, h - 1.0f, tok::radiusSm, t.hasKeyboardFocus (true) && ! t.isReadOnly() ? 1.5f : 1.0f);
+    }
+
+    // dialogs
+    void drawAlertBox (Graphics& g, AlertWindow& a, const Rectangle<int>& textArea, TextLayout& layout) override
+    {
+        auto r = a.getLocalBounds().toFloat();
+        g.setColour (tok::surface1); g.fillRoundedRectangle (r, tok::radiusMd);
+        g.setColour (tok::borderStrong); g.drawRoundedRectangle (r.reduced (0.5f), tok::radiusMd, 1.0f);
+        g.setColour (col::accent); g.fillRect (r.removeFromTop (2.0f).reduced (tok::radiusMd, 0));
+        layout.draw (g, textArea.toFloat());
+    }
+    int getAlertWindowButtonHeight() override { return 30; }
+
+    // document windows (plugin windows, pop-outs) use the native title bar; the rest stays consistent
+    void drawCornerResizer (Graphics& g, int w, int h, bool over, bool) override
+    {
+        g.setColour (over ? tok::textMuted : tok::borderStrong);
+        for (int i = 1; i <= 3; ++i) g.drawLine ((float) w - i * 4.0f, (float) h - 1.0f, (float) w - 1.0f, (float) h - i * 4.0f, 1.0f);
     }
 };
 

@@ -37,7 +37,7 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff0a0304)); g.fillRoundedRectangle (r, 6);
+        g.setColour (tok::surface0); g.fillRoundedRectangle (r, 6);
         g.setColour (col::line); g.drawRoundedRectangle (r.reduced (0.5f), 6, 1);
         if (peaks.empty())
         {
@@ -148,7 +148,7 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff0a0304)); g.fillRoundedRectangle (r, 6);
+        g.setColour (tok::surface0); g.fillRoundedRectangle (r, 6);
         g.setColour (col::line); g.drawRoundedRectangle (r.reduced (0.5f), 6, 1);
         auto& p = env();
         const auto area = plotArea();
@@ -278,7 +278,7 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff0a0304)); g.fillRoundedRectangle (r, 6);
+        g.setColour (tok::surface0); g.fillRoundedRectangle (r, 6);
         g.setColour (col::line); g.drawRoundedRectangle (r.reduced (0.5f), 6, 1);
         auto a = r.reduced (12, 18);
         auto& p = lfo();
@@ -434,7 +434,7 @@ public:
     void paint (Graphics& g) override
     {
         g.fillAll (col::bg);
-        ColourGradient gr (Colour (0xff2a070c), 0, 0, col::bg, 0, 60, false); g.setGradientFill (gr); g.fillRect (0, 0, getWidth(), 60);
+        ColourGradient gr (tok::surface3, 0, 0, col::bg, 0, 60, false); g.setGradientFill (gr); g.fillRect (0, 0, getWidth(), 60);
         g.setColour (col::dim); g.setFont (zfont (11.5f));
         g.drawText (File (chan().samplePath).getFileName() + infoText, 14, 40, getWidth() - 28, 16, Justification::centredLeft);
         if (dropping) { g.setColour (col::accent); g.drawRect (getLocalBounds(), 3); }

@@ -123,7 +123,7 @@ public:
     {
         auto r = getLocalBounds().toFloat();
         g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (r.translated (0, 4), 10);
-        g.setColour (Colour (0xf0120406)); g.fillRoundedRectangle (r, 10);
+        g.setColour (tok::surface1.withAlpha (0.97f)); g.fillRoundedRectangle (r, 10);
         g.setColour (col::accent); g.drawRoundedRectangle (r.reduced (0.5f), 10, 1.5f);
         g.setColour (col::dim); g.setFont (zfont (10.5f));
         g.drawText (String ((int) shown.size()) + " commands   |   Enter runs   |   Esc closes", getLocalBounds().removeFromBottom (20).reduced (12, 0), Justification::centredRight);
@@ -200,7 +200,7 @@ private:
             g.setFont (zfont (11.5f, true));
             const float kw = jmin (110.0f, GlyphArrangement::getStringWidth (zfont (11.5f, true), k) + 14);
             Rectangle<float> kr ((float) w - kw - 8, h * 0.5f - 10, kw, 20);
-            g.setColour (Colour (0xff2a0c10)); g.fillRoundedRectangle (kr, 4);
+            g.setColour (tok::surface3); g.fillRoundedRectangle (kr, 4);
             g.setColour (col::bone); g.drawText (k, kr, Justification::centred);
         }
     }
@@ -305,7 +305,7 @@ private:
         g.drawText (c.path, w - 320, 0, 120, h, Justification::centredLeft, true);
         const auto k = keymap.keyFor (c.id, c.defaultKey);
         Rectangle<float> kr ((float) w - 190, 4, 180, (float) h - 8);
-        g.setColour (cap ? col::accent : Colour (0xff2a0c10)); g.fillRoundedRectangle (kr, 4);
+        g.setColour (cap ? col::accent : tok::surface3); g.fillRoundedRectangle (kr, 4);
         g.setColour (cap ? Colours::white : (k.isValid() ? col::bone : col::dim)); g.setFont (zfont (12, true));
         g.drawText (cap ? String ("press keys...") : (k.isValid() ? KeyMap::describe (k) : String ("none")) + (keymap.isCustom (c.id) ? "  *" : ""), kr, Justification::centred);
     }

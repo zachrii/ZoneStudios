@@ -103,89 +103,36 @@ namespace art
     }
 
     // the big glowing serpent eye
-    inline void drawEye (Graphics& g, Rectangle<float> r, float glow = 1.0f)
-    {
-        const auto c = r.getCentre();
-        DropShadow (col::accent.withAlpha (0.6f * glow), (int) (r.getWidth() * 0.35f), {}).drawForRectangle (g, r.reduced (r.getWidth() * 0.25f).toNearestInt());
-        Path eye;
-        eye.startNewSubPath (r.getX(), c.y);
-        eye.quadraticTo (c.x, r.getY() - r.getHeight() * 0.25f, r.getRight(), c.y);
-        eye.quadraticTo (c.x, r.getBottom() + r.getHeight() * 0.25f, r.getX(), c.y);
-        eye.closeSubPath();
-        ColourGradient iris (Colour (0xffffb347), c.x, c.y, Colour (0xff7a0010), r.getRight(), c.y, true);
-        iris.addColour (0.45, Colour (0xffff2a1a));
-        g.setGradientFill (iris); g.fillPath (eye);
-        // fibres
-        g.setColour (Colour (0x33000000));
-        for (int i = 0; i < 28; ++i)
-        {
-            const float a = i / 28.0f * MathConstants<float>::twoPi;
-            g.drawLine (c.x + std::cos (a) * r.getWidth() * 0.12f, c.y + std::sin (a) * r.getHeight() * 0.12f,
-                        c.x + std::cos (a) * r.getWidth() * 0.48f, c.y + std::sin (a) * r.getHeight() * 0.48f, 0.8f);
-        }
-        Path slit;
-        const float sw = r.getWidth() * 0.07f, sh = r.getHeight() * 0.48f;
-        slit.startNewSubPath (c.x, c.y - sh);
-        slit.quadraticTo (c.x + sw, c.y, c.x, c.y + sh);
-        slit.quadraticTo (c.x - sw, c.y, c.x, c.y - sh);
-        g.setColour (Colours::black); g.fillPath (slit);
-        g.setColour (Colours::white.withAlpha (0.55f));
-        g.fillEllipse (c.x - r.getWidth() * 0.2f, c.y - r.getHeight() * 0.28f, r.getWidth() * 0.08f, r.getHeight() * 0.1f);
-        g.setColour (Colours::black.withAlpha (0.8f)); g.strokePath (eye, PathStrokeType (2.0f));
-    }
+    inline void drawEye (Graphics&, Rectangle<float>, float = 1.0f) {}   // retired with the 2.x artwork
 
-    // "ZONE STUDIOS" wordmark
+    // "ZONE STUDIOS" wordmark: plain, letter-spaced, neutral (the accent is kept for the mark)
     inline void drawLogo (Graphics& g, Rectangle<float> r, bool small = false)
     {
-        GlyphArrangement ga;
-        Font f (FontOptions (r.getHeight() * (small ? 0.7f : 0.78f), Font::bold | Font::italic));
-        ga.addFittedText (f, "ZONE STUDIOS", r.getX(), r.getY(), r.getWidth(), r.getHeight(), Justification::centredLeft, 1);
-        Path p; ga.createPath (p);
-        DropShadow (col::accent.withAlpha (0.55f), small ? 6 : 12, {}).drawForPath (g, p);
-        ColourGradient gr (Colour (0xffff4a4a), 0, r.getY(), Colour (0xff8a0010), 0, r.getBottom(), false);
-        gr.addColour (0.5, Colour (0xffe0101e));
-        g.setGradientFill (gr); g.fillPath (p);
-        g.setColour (Colours::black.withAlpha (0.7f)); g.strokePath (p, PathStrokeType (small ? 0.8f : 1.4f));
-        if (! small)
-        {
-            g.saveState(); g.reduceClipRegion (p);
-            g.setTiledImageFill (tile (2), 0, 0, 0.25f); g.fillRect (r);
-            g.restoreState();
-        }
+        const float h = r.getHeight() * (small ? 0.46f : 0.42f);
+        AttributedString a;
+        a.append ("ZONE ", Font (FontOptions (h, Font::bold)).withExtraKerningFactor (0.08f), tok::text);
+        a.append ("STUDIOS", Font (FontOptions (h, Font::plain)).withExtraKerningFactor (0.08f), tok::textMuted);
+        a.setJustification (Justification::centredLeft);
+        a.draw (g, r);
     }
 
-    // coiled snake emblem (logo icon)
+    // the Zone mark: a rounded square in the accent colour with a geometric Z
     inline void drawEmblem (Graphics& g, Rectangle<float> r)
     {
-        const auto c = r.getCentre(); const float s = jmin (r.getWidth(), r.getHeight());
-        std::vector<Point<float>> pts;
-        for (int i = 0; i <= 40; ++i)
-        {
-            const float t = i / 40.0f, a = t * MathConstants<float>::twoPi * 1.6f + 1.2f, rad = s * (0.42f - 0.28f * t);
-            pts.push_back (c + Point<float> (std::cos (a) * rad, std::sin (a) * rad * 0.85f));
-        }
-        auto body = serpentBody (pts, s * 0.16f);
-        ColourGradient gr (Colour (0xffff3344), c.x, r.getY(), Colour (0xff6a000c), c.x, r.getBottom(), false);
-        g.setGradientFill (gr); g.fillPath (body);
-        fillScales (g, body, 2, 0.5f);
-        g.setColour (Colours::black.withAlpha (0.7f)); g.strokePath (body, PathStrokeType (1.0f));
-        drawSerpent (g, { pts[pts.size() - 4], pts.back() }, s * 0.16f, 0.0f, true);
+        auto sq = r.withSizeKeepingCentre (jmin (r.getWidth(), r.getHeight()), jmin (r.getWidth(), r.getHeight())).reduced (1.0f);
+        g.setColour (col::accent); g.fillRoundedRectangle (sq, sq.getWidth() * 0.22f);
+        auto z = sq.reduced (sq.getWidth() * 0.27f);
+        Path p;
+        p.startNewSubPath (z.getX(), z.getY()); p.lineTo (z.getRight(), z.getY()); p.lineTo (z.getX(), z.getBottom()); p.lineTo (z.getRight(), z.getBottom());
+        g.setColour (tok::onAccent()); g.strokePath (p, PathStrokeType (jmax (1.5f, sq.getWidth() * 0.11f), PathStrokeType::mitered, PathStrokeType::square));
     }
 
-    // full app background: deep red gradient + a giant faint serpent coiling through it
+    // app background: flat charcoal with a very soft top light (no artwork behind the work)
     inline void paintBackdrop (Graphics& g, Rectangle<float> r, float strength = 1.0f)
     {
-        ColourGradient bg (Colour (0xff1a0306), r.getCentreX(), r.getCentreY(), Colour (0xff050102), r.getX(), r.getY(), true);
+        ignoreUnused (strength);
+        ColourGradient bg (tok::surface1, r.getCentreX(), r.getY(), tok::surface0, r.getCentreX(), r.getY() + r.getHeight() * 0.6f, false);
         g.setGradientFill (bg); g.fillRect (r);
-        const float w = r.getWidth(), h = r.getHeight();
-        std::vector<Point<float>> coil {
-            { r.getX() - w * 0.05f, r.getY() + h * 0.95f }, { r.getX() + w * 0.18f, r.getY() + h * 0.55f }, { r.getX() + w * 0.38f, r.getY() + h * 0.85f },
-            { r.getX() + w * 0.55f, r.getY() + h * 0.40f }, { r.getX() + w * 0.42f, r.getY() + h * 0.18f }, { r.getX() + w * 0.62f, r.getY() + h * 0.12f },
-            { r.getX() + w * 0.80f, r.getY() + h * 0.30f }, { r.getX() + w * 0.70f, r.getY() + h * 0.48f } };
-        drawSerpent (g, coil, jmin (w, h) * 0.16f, 0.22f * strength, true);
-        // vignette
-        ColourGradient vg (Colours::transparentBlack, r.getCentreX(), r.getCentreY(), Colours::black.withAlpha (0.75f), r.getX(), r.getY(), true);
-        g.setGradientFill (vg); g.fillRect (r);
     }
 
     // cached backdrop image for a given size
@@ -286,23 +233,21 @@ namespace art
     }
 }
 
-// an icon button styled like the mockup's toolbar (dark bevel, red icon, lit when on)
+// toolbar icon button: flat, neutral icon; hover lifts the surface, "on" tints it with the accent
 class IconButton : public Button
 {
 public:
-    IconButton (int iconId, const String& help) : Button (help), icon (iconId) { setHelp (*this, help); }
+    IconButton (int iconId, const String& help) : Button (help), icon (iconId) { setHelp (*this, help); setMouseCursor (MouseCursor::PointingHandCursor); }
     int icon;
     void paintButton (Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         const bool on = getToggleState();
-        ColourGradient gr (on ? Colour (0xff5a0812) : Colour (0xff1e0709), 0, r.getY(), on ? Colour (0xff2a0308) : Colour (0xff0c0304), 0, r.getBottom(), false);
-        g.setGradientFill (gr); g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (on ? col::accent.withAlpha (0.9f) : (over ? col::accent.withAlpha (0.5f) : Colour (0xff3a1016)));
-        g.drawRoundedRectangle (r, 4.0f, 1.0f);
-        if (on) { g.setColour (col::accent.withAlpha (0.25f)); g.fillRoundedRectangle (r.reduced (2), 3.0f); }
-        art::drawIcon (g, icon, r.withSizeKeepingCentre (jmin (r.getWidth(), r.getHeight()), jmin (r.getWidth(), r.getHeight())),
-                       down ? col::bone : (on ? Colour (0xffff5060) : (over ? Colour (0xffff3348) : Colour (0xffc8141f))));
+        if (on) { g.setColour (tok::accentSoft()); g.fillRoundedRectangle (r, tok::radiusSm); g.setColour (col::accent.withAlpha (0.55f)); g.drawRoundedRectangle (r.reduced (0.5f), tok::radiusSm, 1.0f); }
+        else if (over || down) { g.setColour (down ? tok::surface3 : tok::surface4); g.fillRoundedRectangle (r, tok::radiusSm); }
+        if (hasKeyboardFocus (false)) { g.setColour (col::accent); g.drawRoundedRectangle (r.reduced (0.5f), tok::radiusSm, tok::focusRing); }
+        const float s = jmin (r.getWidth(), r.getHeight()) * 0.72f;
+        art::drawIcon (g, icon, r.withSizeKeepingCentre (s, s), on ? col::accent : (over ? tok::text : tok::textMuted));
     }
 };
 

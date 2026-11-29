@@ -4,17 +4,17 @@
                     bpm="90.0" key="0" scale="1">
   <Channels>
     <Channel name="Warm Pad" type="1" drum="0" preset="6" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="1" root="60" colour="ffff1f3d" wave="3"
+             pan="0.0" mute="0" mixer="1" root="60" colour="ffe5484d" wave="3"
              a="0.6000000238418579" d="0.800000011920929" s="0.800000011920929"
              r="1.200000047683716" cut="2200.0" res="0.1000000014901161" det="0.25"
              oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
              sr="0.05000000074505806" sp="0.0" srev="0" sone="1" solo="0">
-      <Sampler v="2" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
+      <Sampler v="3" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
                en="1.0" loop="0" ls="0.0" le="1.0" xf="0.0" dc="1" vm="0" gl="0.0"
                mv="16" cut="0" choke="0" cf="0.004000000189989805" vvol="1.0"
                vflt="0.0" vpit="0.0" bend="2.0" kt="0.0" ft="0" fc="18000.0"
                fr="0.1000000014901161">
-        <VolEnv on="1" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
+        <VolEnv on="0" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
                 s="1.0" r="0.05000000074505806" amt="1.0" ac="0.0" dc="0.0" rc="0.0"/>
         <PitchEnv on="0" dl="0.0" a="0.0" h="0.0" d="0.07999999821186066" s="0.0"
                   r="0.05000000074505806" amt="12.0" ac="0.0" dc="0.0" rc="0.0"/>
@@ -25,19 +25,19 @@
       </Sampler>
     </Channel>
     <Channel name="FM E-Piano" type="1" drum="0" preset="16" sample="" volume="0.800000011920929"
-             pan="0.0" mute="0" mixer="2" root="60" colour="ffff7a2e" wave="5"
+             pan="0.0" mute="0" mixer="2" root="60" colour="fff0883e" wave="5"
              a="0.002000000094994903" d="1.200000047683716" s="0.300000011920929"
              r="0.6000000238418579" cut="12000.0" res="0.0" det="0.0" oct="0"
              glide="0.05999999865889549" fmr="1.0" fmi="2.200000047683716"
              fmd="0.6000000238418579" fmf="0.0" wtp="0.300000011920929" wtl="0.5"
              wtd="0.0" sa="0.001000000047497451" sr="0.05000000074505806"
              sp="0.0" srev="0" sone="1" solo="0">
-      <Sampler v="2" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
+      <Sampler v="3" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
                en="1.0" loop="0" ls="0.0" le="1.0" xf="0.0" dc="1" vm="0" gl="0.0"
                mv="16" cut="0" choke="0" cf="0.004000000189989805" vvol="1.0"
                vflt="0.0" vpit="0.0" bend="2.0" kt="0.0" ft="0" fc="18000.0"
                fr="0.1000000014901161">
-        <VolEnv on="1" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
+        <VolEnv on="0" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
                 s="1.0" r="0.05000000074505806" amt="1.0" ac="0.0" dc="0.0" rc="0.0"/>
         <PitchEnv on="0" dl="0.0" a="0.0" h="0.0" d="0.07999999821186066" s="0.0"
                   r="0.05000000074505806" amt="12.0" ac="0.0" dc="0.0" rc="0.0"/>
@@ -72,7 +72,7 @@
   <Clips/>
   <Tracks>
     <T name="Beat" colour="0" mute="0" height="1.0" insert="1" solo="0"/>
-    <T name="Vocals" colour="-34258" mute="0" height="1.0" insert="2"
+    <T name="Vocals" colour="-1082820" mute="0" height="1.0" insert="2"
        solo="0"/>
     <T name="Track 3" colour="0" mute="0" height="1.0" insert="3" solo="0"/>
     <T name="Track 4" colour="0" mute="0" height="1.0" insert="4" solo="0"/>
@@ -158,6 +158,28 @@
   </Tracks>
   <Markers/>
   <Info title="" author="" genre="" description="" notes="" artwork=""/>
+  <Workspace v="2">
+    <Dock side="left" size="240" active="browser" order="browser"/>
+    <Dock side="right" size="0" order=""/>
+    <Dock side="top" size="0" order=""/>
+    <Dock side="bottom" size="0" order=""/>
+    <P id="browser" name="Browser" bounds="0 0 0 0" visible="1" dock="left"/>
+    <P id="rack" name="Channel Rack" bounds="40 40 1020 430" visible="1"
+       dock="float"/>
+    <P id="piano" name="Piano Roll" bounds="70 70 1150 600" visible="1"
+       dock="float"/>
+    <P id="mixer" name="Mixer" bounds="20 358 1560 520" visible="1"
+       dock="float"/>
+    <P id="loop" name="Loop Starter" bounds="0 0 0 0" visible="0" dock="float"/>
+    <P id="assistant" name="Zone Assistant" bounds="0 0 0 0" visible="0"
+       dock="float"/>
+    <P id="keys" name="Keyboard" bounds="0 0 0 0" visible="0" dock="float"/>
+    <P id="edit" name="Zone Edit - audio editor" bounds="0 0 0 0" visible="0"
+       dock="float"/>
+    <P id="live" name="Live Session" bounds="0 0 0 0" visible="0" dock="float"/>
+    <P id="pads" name="Drum Pads" bounds="0 0 0 0" visible="0" dock="float"/>
+    <P id="sampler" name="Sampler" bounds="0 0 0 0" visible="0" dock="float"/>
+  </Workspace>
   <MidiLinks/>
   <KeyLabels/>
   <Mixer>

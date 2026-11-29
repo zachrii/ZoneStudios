@@ -56,20 +56,13 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (Colour (0xff0a0304)); g.fillRect (r);
-        art::drawSerpent (g, { { r.getX() - 30, r.getBottom() - 40 }, { r.getCentreX(), r.getBottom() - 160 }, { r.getRight() - 20, r.getBottom() - 70 }, { r.getCentreX() + 10, r.getBottom() - 10 } },
-                          r.getWidth() * 0.28f, 0.22f, true);
+        g.setColour (tok::surface1); g.fillRect (r);
         auto head = getLocalBounds().removeFromTop (28);
-        ColourGradient gr (Colour (0xff2e070c), 0, 0, Colour (0xff120305), 0, 28, false);
-        g.setGradientFill (gr); g.fillRect (head);
-        art::drawIcon (g, art::Browser, head.removeFromLeft (28).toFloat().reduced (3), col::accent);
-        g.setColour (col::text); g.setFont (zfont (13.0f, true));
-        g.drawText ("Browser", head, Justification::centredLeft);
-        // footer wordmark like the mockup
-        auto foot = getLocalBounds().removeFromBottom (70).reduced (14, 8);
-        art::drawLogo (g, foot.removeFromTop (34).toFloat(), true);
-        g.setColour (col::dim); g.setFont (zfont (9.5f)); g.drawText ("S O U N D   B U I L T   D I F F E R E N T", foot, Justification::centredLeft);
-        g.setColour (Colour (0xff3a0e14)); g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
+        g.setColour (tok::surface2); g.fillRect (head);
+        g.setColour (tok::border); g.drawHorizontalLine (27, 0, (float) getWidth());
+        art::drawIcon (g, art::Browser, head.removeFromLeft (28).toFloat().reduced (7), tok::textMuted);
+        g.setColour (tok::textMuted); g.setFont (tok::font (tok::fsSmall, true));
+        g.drawText ("LIBRARY", head, Justification::centredLeft);
     }
     void paintOverChildren (Graphics& g) override
     {
@@ -360,7 +353,7 @@ private:
         }
         File file; SoundTag tag = SoundTag::Other; String info;
         bool mightContainSubItems() override { return false; }
-        Colour textColour() const override { return isAudioFile (file) ? col::bone : (file.hasFileExtension ("zsp") ? col::ember : (isPresetFile (file) ? Colour (0xffd8a24a) : col::dim)); }
+        Colour textColour() const override { return isAudioFile (file) ? col::bone : (file.hasFileExtension ("zsp") ? col::ember : (isPresetFile (file) ? tok::warn : col::dim)); }
         void paintItem (Graphics& g, int w, int h) override
         {
             const int iw = info.isNotEmpty() ? jmin (w / 2, 18 + (int) GlyphArrangement::getStringWidth (zfont (10.5f), info)) : 0;

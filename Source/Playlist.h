@@ -87,19 +87,19 @@ public:
         auto full = getLocalBounds();
         // toolbar strip
         auto tb = full.removeFromTop (toolH);
-        ColourGradient tg (Colour (0xff1f0609), 0, 0, Colour (0xff0d0304), 0, (float) toolH, false);
+        ColourGradient tg (tok::surface3, 0, 0, tok::surface1, 0, (float) toolH, false);
         g.setGradientFill (tg); g.fillRect (tb);
         g.setColour (col::text); g.setFont (zfont (13.0f, true));
         g.drawText ("Playlist - Arrangement", toolTextX, 0, 200, toolH, Justification::centredLeft);
         g.setColour (col::accent); g.setFont (zfont (13.0f));
         g.drawText (">  " + brushName(), toolTextX + 168, 0, 260, toolH, Justification::centredLeft);
-        g.setColour (Colour (0xff3a0e14)); g.drawHorizontalLine (toolH - 1, 0, (float) getWidth());
+        g.setColour (tok::border); g.drawHorizontalLine (toolH - 1, 0, (float) getWidth());
 
         const auto gridArea = gridBounds();
         // ruler
         auto ruler = Rectangle<int> (gridArea.getX(), toolH, gridArea.getWidth(), rulerH);
-        g.setColour (Colour (0xff120405)); g.fillRect (ruler);
-        g.setColour (Colour (0xff0f0405)); g.fillRect (0, toolH, headerW, rulerH);
+        g.setColour (tok::surface1); g.fillRect (ruler);
+        g.setColour (tok::surface1); g.fillRect (0, toolH, headerW, rulerH);
         // loop region
         if (st.engine.loopEnd > st.engine.loopStart)
         {
@@ -142,7 +142,7 @@ public:
             const auto row = trackRect (t);
             if (row.getY() > getHeight()) break;
             if (t % 2) { g.setColour (Colours::white.withAlpha (0.018f)); g.fillRect (row.withX (gridArea.getX()).withWidth (gridArea.getWidth())); }
-            g.setColour (Colour (0xff230a0d)); g.drawHorizontalLine (row.getBottom() - 1, (float) gridArea.getX(), (float) gridArea.getRight());
+            g.setColour (tok::surface3); g.drawHorizontalLine (row.getBottom() - 1, (float) gridArea.getX(), (float) gridArea.getRight());
         }
         const double stepLines = pxPerStep >= 10 ? 1 : (pxPerStep >= 3 ? 4 : 16);
         for (double s = std::floor (scrollX / stepLines) * stepLines; ; s += stepLines)
@@ -150,7 +150,7 @@ public:
             const float x = stepToX (s);
             if (x > gridArea.getRight()) break;
             const bool isBar = std::fmod (s, 16.0) == 0, isBeat = std::fmod (s, 4.0) == 0;
-            g.setColour (isBar ? Colour (0xff4a121a) : (isBeat ? Colour (0xff2a0b0f) : Colour (0xff170608)));
+            g.setColour (isBar ? tok::borderStrong : (isBeat ? tok::surface3 : tok::surface2));
             g.drawVerticalLine ((int) x, (float) gridArea.getY(), (float) gridArea.getBottom());
         }
         // clips
@@ -187,7 +187,7 @@ public:
     {
         g.saveState();
         g.reduceClipRegion (0, toolH + rulerH, headerW, getHeight() - toolH - rulerH - sbH);
-        g.setColour (Colour (0xff0a0304)); g.fillRect (0, toolH + rulerH, headerW, getHeight());
+        g.setColour (tok::surface0); g.fillRect (0, toolH + rulerH, headerW, getHeight());
         const int armed = st.engine.armedTrack.load();
         for (int t = firstVisibleTrack(); t < kNumPlaylistTracks; ++t)
         {
@@ -196,35 +196,31 @@ public:
             auto& tr = st.project.tracks[(size_t) t];
             const Colour c = tr.colour.getARGB() != 0 ? tr.colour : trackAutoColour (t);
             auto rf = row.toFloat();
-            ColourGradient gr (c.withMultipliedBrightness (t == hoverHeader ? 0.75f : 0.55f), rf.getX(), rf.getY(), Colour (0xff160406), rf.getRight(), rf.getBottom(), false);
-            g.setGradientFill (gr); g.fillRoundedRectangle (rf, 4);
-            g.saveState(); Path rp; rp.addRoundedRectangle (rf, 4); g.reduceClipRegion (rp);
-            g.setTiledImageFill (art::tile (1), 0, 0, 0.35f); g.fillRect (rf);
-            g.restoreState();
-            g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (rf, 4, 1);
-            g.setColour (c.brighter (0.4f)); g.fillRect (rf.getX() + 1, rf.getY() + 3, 3.0f, rf.getHeight() - 6);
+            g.setColour (t == hoverHeader ? tok::surface3 : tok::surface2); g.fillRoundedRectangle (rf, tok::radiusSm);
+            g.setColour (tok::border); g.drawRoundedRectangle (rf.reduced (0.5f), tok::radiusSm, 1);
+            g.setColour (c); g.fillRoundedRectangle (rf.getX() + 1, rf.getY() + 4, 3.0f, rf.getHeight() - 8, 1.5f);
             // name
             g.setColour (tr.mute ? col::dim : col::text);
             fastText (g, tr.name, row.reduced (10, 0).withTrimmedRight (30), std::round (jmin (14.0f, rf.getHeight() * 0.36f) * 2) / 2, true, Justification::topLeft);
             // mute LED + rec dot
             const auto led = Rectangle<float> (rf.getRight() - 16, rf.getBottom() - 16, 10, 10);
             const bool silent = ! st.project.trackPlays (t);
-            g.setColour (tr.mute ? Colour (0xff3a1014) : (silent ? Colour (0xff6a2a30) : Colour (0xffff2a3a))); g.fillEllipse (led);
+            g.setColour (tr.mute ? tok::border : (silent ? tok::borderStrong : tok::good)); g.fillEllipse (led);
             g.setColour (tr.solo ? col::good : Colours::black); g.drawEllipse (led, tr.solo ? 2.0f : 1.0f);
             const int ins = tr.insert;
             const auto rec = Rectangle<float> (rf.getRight() - 16, rf.getY() + 5, 10, 10);
-            g.setColour (armed > 0 && armed == ins ? col::ember : Colour (0xff3a1014)); g.fillEllipse (rec);
+            g.setColour (armed > 0 && armed == ins ? col::ember : tok::border); g.fillEllipse (rec);
             if (rf.getHeight() > 34) { g.setColour (col::dim); fastText (g, ins > 0 ? "Insert " + String (ins) : "Master", row.reduced (10, 3), 10.0f, false, Justification::bottomLeft); }
         }
         g.restoreState();
-        g.setColour (Colour (0xff3a0e14)); g.drawVerticalLine (headerW - 1, (float) toolH, (float) getHeight());
+        g.setColour (tok::border); g.drawVerticalLine (headerW - 1, (float) toolH, (float) getHeight());
     }
 
     void paintClip (Graphics& g, const Clip& c, bool isSel)
     {
         const auto r = clipRect (c);
         if (r.getRight() < headerW || r.getX() > getWidth() || r.getBottom() < toolH + rulerH || r.getY() > getHeight()) return;
-        Colour base = c.colour.getARGB() != 0 ? c.colour : (c.kind == Clip::AudioClip ? Colour (0xffc0302a) : (c.kind == Clip::AutomationClip ? Colour (0xff9a1830) : Colour (0xffb3122b)));
+        Colour base = c.colour.getARGB() != 0 ? c.colour : (c.kind == Clip::AudioClip ? Colour (0xff3fb5c4) : (c.kind == Clip::AutomationClip ? Colour (0xff9d7bff) : Colour (0xffe5484d)));
         if (c.kind == Clip::PatternClip && isPositiveAndBelow (c.pattern, (int) st.project.patterns.size()) && c.colour.getARGB() == 0) base = st.project.patterns[(size_t) c.pattern].colour;
         const float alpha = c.muted ? 0.35f : 1.0f;
         auto body = r;
@@ -439,8 +435,7 @@ public:
     double snappedDown (double s) const { const double q = snapStep(); return q > 0 ? std::floor (s / q) * q : s; }
     static Colour trackAutoColour (int t)
     {
-        static const Colour c[] = { Colour (0xffd0142f), Colour (0xff9e1020), Colour (0xffb8202e), Colour (0xff7a0c18), Colour (0xffc43a2a) };
-        return c[t % 5];
+        return col::channelColour (t);
     }
     String clipName (const Clip& c) const
     {

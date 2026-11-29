@@ -264,7 +264,7 @@ export const courses = [
     shortcuts: [],
     scenes: [
       { s: "piano-roll", box: [4, 472, 210, 20], label: "Lane menu", shot: "Open the lane menu and choose Pitch bend.", vo: "The bottom lane edits more than velocity. Pick a lane from its menu.", dur: 7 },
-      { s: "piano-roll", box: [70, 495, 1070, 78], label: "Draw over time", shot: "Draw a pitch bend dip at the end of the phrase; play it back.", vo: "Controllers like pitch bend and mod wheel are drawn over time and play back with the pattern. Right-drag erases.", dur: 10 },
+      { s: "piano-roll", box: [70, 495, 1070, 76], label: "Draw over time", shot: "Draw a pitch bend dip at the end of the phrase; play it back.", vo: "Controllers like pitch bend and mod wheel are drawn over time and play back with the pattern. Right-drag erases.", dur: 10 },
     ],
   },
   ]

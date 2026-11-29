@@ -133,9 +133,9 @@ public:
     // ------------------------------------------------------------ painting
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff0a0203));
+        g.fillAll (tok::surface0);
         auto tb = getLocalBounds().removeFromTop (toolH * 2);
-        ColourGradient tg (Colour (0xff1f0609), 0, 0, Colour (0xff0d0304), 0, (float) toolH * 2, false);
+        ColourGradient tg (tok::surface3, 0, 0, tok::surface1, 0, (float) toolH * 2, false);
         g.setGradientFill (tg); g.fillRect (tb);
         // detected chord readout
         g.setColour (col::dim); g.setFont (zfont (10.5f, true));
@@ -146,7 +146,7 @@ public:
         const auto grid = gridArea();
         const int mask = scaleMask (st.project.key, st.project.scale);
         // ruler + chord strip
-        g.setColour (Colour (0xff120405)); g.fillRect (grid.getX(), toolH * 2, grid.getWidth(), rulerH + chordH);
+        g.setColour (tok::surface1); g.fillRect (grid.getX(), toolH * 2, grid.getWidth(), rulerH + chordH);
         const auto& pat = st.currentPattern();
         for (int s = 0; s <= pat.lengthSteps; s += 4)
         {
@@ -170,18 +170,18 @@ public:
             const int pitch = topPitch - row;
             const float y = pitchToY (pitch);
             const bool black = MidiMessage::isMidiNoteBlack (pitch);
-            Colour c = black ? Colour (0xff0d0304) : Colour (0xff140506);
-            if (st.project.scale != 0 && inScale (pitch, mask)) c = c.interpolatedWith (col::accent, 0.10f);
-            if (((pitch % 12) + 12) % 12 == st.project.key && st.project.scale != 0) c = c.interpolatedWith (col::accent, 0.2f);
+            Colour c = black ? tok::surface1 : tok::surface2;
+            if (st.project.scale != 0 && ! inScale (pitch, mask)) c = c.darker (0.25f);                         // out of key: recessed
+            if (((pitch % 12) + 12) % 12 == st.project.key && st.project.scale != 0) c = c.interpolatedWith (col::accent, 0.08f);   // the key's root
             g.setColour (c); g.fillRect ((float) grid.getX(), y, (float) grid.getWidth(), (float) rowH);
-            g.setColour (Colour (0xff1c0709)); g.drawHorizontalLine ((int) (y + rowH) - 1, (float) grid.getX(), (float) grid.getRight());
+            g.setColour (tok::gridLine); g.drawHorizontalLine ((int) (y + rowH) - 1, (float) grid.getX(), (float) grid.getRight());
         }
         const double q = jmax (0.25, gridStep());
         for (double s = 0; s <= pat.lengthSteps; s += q)
         {
             const float x = stepToX (s);
             if (x < grid.getX() || x > grid.getRight()) continue;
-            g.setColour (std::fmod (s, 16.0) == 0 ? Colour (0xff5a1620) : (std::fmod (s, 4.0) == 0 ? Colour (0xff2e0c10) : Colour (0xff1a0608)));
+            g.setColour (std::fmod (s, 16.0) == 0 ? tok::borderStrong : (std::fmod (s, 4.0) == 0 ? tok::surface4 : tok::surface2));
             g.drawVerticalLine ((int) x, (float) grid.getY(), (float) grid.getBottom());
         }
         // pattern end
@@ -240,15 +240,15 @@ public:
             const bool black = MidiMessage::isMidiNoteBlack (pitch);
             const bool down = pitch == heldKey;
             auto r = Rectangle<float> (0, y, (float) keysW - 1, (float) rowH);
-            g.setColour (down ? col::accent : (black ? Colour (0xff120304) : Colour (0xffd9c8c2)));
+            g.setColour (down ? col::accent : (black ? tok::surface1 : Colour (0xffd9dde2)));
             g.fillRect (black ? r.withWidth (keysW * 0.62f) : r);
-            if (black) { g.setColour (Colour (0xffd9c8c2)); g.fillRect (r.withTrimmedLeft (keysW * 0.62f)); }
+            if (black) { g.setColour (Colour (0xffd9dde2)); g.fillRect (r.withTrimmedLeft (keysW * 0.62f)); }
             g.setColour (Colours::black.withAlpha (0.5f)); g.drawHorizontalLine ((int) (y + rowH) - 1, 0, (float) keysW);
             auto it = st.project.keyLabels.find (pitch);
             const bool isC = pitch % 12 == 0;
             if (it != st.project.keyLabels.end() || isC || rowH >= 14)
             {
-                g.setColour (it != st.project.keyLabels.end() ? col::accent : Colour (0xff3a0e14)); g.setFont (zfont (jmin (11.0f, rowH - 1.0f), it != st.project.keyLabels.end() || isC));
+                g.setColour (it != st.project.keyLabels.end() ? col::accent : tok::border); g.setFont (zfont (jmin (11.0f, rowH - 1.0f), it != st.project.keyLabels.end() || isC));
                 g.drawText (it != st.project.keyLabels.end() ? it->second : noteName (pitch), r.reduced (3, 0).toNearestInt(), Justification::centredRight, true);
             }
         }
@@ -329,7 +329,7 @@ public:
     void paintVelocity (Graphics& g)
     {
         auto vr = velArea();
-        g.setColour (Colour (0xff070102)); g.fillRect (vr);
+        g.setColour (tok::surface0); g.fillRect (vr);
         g.setColour (col::line); g.drawHorizontalLine (vr.getY(), 0, (float) getWidth());
         const auto plot = lanePlot();
         const bool bip = laneMode == 1 || laneMode == 2 || laneMode == 3 || laneMode == 101;

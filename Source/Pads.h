@@ -141,7 +141,7 @@ public:
 
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff0b0304));
+        g.fillAll (tok::surface0);
         g.setColour (col::dim); g.setFont (zfont (11));
         g.drawText ("BANK " + String (page + 1) + " / " + String (numPages()), 50, 6, 100, 22, Justification::centredLeft);
         for (int p = 0; p < kPads; ++p)
@@ -150,7 +150,7 @@ public:
             const int c = channelForPad (p);
             const bool has = c >= 0;
             const auto& ch = has ? st.project.channels[(size_t) c] : Channel();
-            const Colour base = has ? ch.colour : Colour (0xff1c0a0c);
+            const Colour base = has ? ch.colour : tok::surface2;
             const float hit = flash[(size_t) p];
             ColourGradient gr (base.withMultipliedBrightness (has ? 0.55f + hit * 0.8f : 1.0f), r.getX(), r.getY(),
                                base.withMultipliedBrightness (has ? 0.25f + hit * 0.5f : 0.7f), r.getX(), r.getBottom(), false);

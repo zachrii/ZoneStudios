@@ -22,7 +22,7 @@ Standard Zone Studios intro (see production/README.md): the anaconda coils into 
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
 | 1 | 0:03 | 7 s | Open the lane menu and choose Pitch bend. | Lane menu - box 4, 472, 210, 20 on piano-roll.png | Lane menu | The bottom lane edits more than velocity. Pick a lane from its menu. |
-| 2 | 0:10 | 10 s | Draw a pitch bend dip at the end of the phrase; play it back. | Draw over time - box 70, 495, 1070, 78 on piano-roll.png | Draw over time | Controllers like pitch bend and mod wheel are drawn over time and play back with the pattern. Right-drag erases. |
+| 2 | 0:10 | 10 s | Draw a pitch bend dip at the end of the phrase; play it back. | Draw over time - box 70, 495, 1070, 76 on piano-roll.png | Draw over time | Controllers like pitch bend and mod wheel are drawn over time and play back with the pattern. Right-drag erases. |
 
 ## Full narration
 The bottom lane edits more than velocity. Pick a lane from its menu. Controllers like pitch bend and mod wheel are drawn over time and play back with the pattern. Right-drag erases.

@@ -35,7 +35,7 @@ public:
 
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff0b0304));
+        g.fillAll (tok::surface0);
         g.setColour (col::accent); g.setFont (zfont (18.0f, true));
         g.drawText ("LOOP STARTER", 14, 8, 300, 26, Justification::centredLeft);
         g.setColour (col::dim); g.setFont (zfont (12.5f));
@@ -231,7 +231,7 @@ public:
     {
         addAndMakeVisible (log);
         log.setMultiLine (true); log.setReadOnly (true); log.setScrollbarsShown (true);
-        log.setColour (TextEditor::backgroundColourId, Colour (0xff080203));
+        log.setColour (TextEditor::backgroundColourId, tok::surface0);
         log.setFont (zfont (13.5f));
         addAndMakeVisible (input);
         input.setTextToShowWhenEmpty ("Tell me what to do... e.g. \"lower the 808 by 6 dB\"", col::dim);
@@ -246,7 +246,7 @@ public:
              "  - undo");
     }
 
-    void paint (Graphics& g) override { g.fillAll (Colour (0xff0b0304)); }
+    void paint (Graphics& g) override { g.fillAll (tok::surface0); }
     void resized() override
     {
         auto r = getLocalBounds().reduced (8);

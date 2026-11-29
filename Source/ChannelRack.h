@@ -82,7 +82,7 @@ public:
     void paint (Graphics& g) override
     {
         g.fillAll (col::bg);
-        ColourGradient gr (Colour (0xff2a070c), 0, 0, col::bg, 0, 60, false); g.setGradientFill (gr); g.fillRect (0, 0, getWidth(), 60);
+        ColourGradient gr (tok::surface3, 0, 0, col::bg, 0, 60, false); g.setGradientFill (gr); g.fillRect (0, 0, getWidth(), 60);
         if (chan().type == InstType::Sampler)
         {
             g.setColour (col::dim); g.setFont (zfont (12.0f));
@@ -219,9 +219,9 @@ public:
     {
         // the window may have grown (or channels were removed): never leave the last rows scrolled past the bottom
         scrollRows = jlimit (0, jmax (0, (int) st.project.channels.size() - visibleRows()), scrollRows);
-        g.fillAll (Colour (0xff0c0304));
+        g.fillAll (tok::surface1);
         auto head = getLocalBounds().removeFromTop (headH);
-        ColourGradient tg (Colour (0xff1f0609), 0, 0, Colour (0xff0d0304), 0, (float) headH, false);
+        ColourGradient tg (tok::surface3, 0, 0, tok::surface1, 0, (float) headH, false);
         g.setGradientFill (tg); g.fillRect (head);
         g.setColour (col::dim); g.setFont (zfont (10.5f, true));
         g.drawText ("SWING", swing.getX() - 44, 0, 42, headH, Justification::centredRight);
@@ -234,24 +234,23 @@ public:
             if (row.getBottom() < headH || row.getY() > rowsBottom()) continue;
             auto& ch = st.project.channels[(size_t) c];
             // row background
-            g.setColour (c % 2 ? Colour (0xff120507) : Colour (0xff0f0405)); g.fillRect (row);
+            g.setColour (c % 2 ? tok::surface1 : tok::surface1); g.fillRect (row);
             // mute led (green ring = solo)
             auto led = Rectangle<float> ((float) row.getX() + 6, row.getCentreY() - 6.0f, 12, 12);
-            g.setColour (ch.mute ? Colour (0xff3a1014) : Colour (0xffff2a3a)); g.fillEllipse (led);
+            g.setColour (ch.mute ? tok::border : tok::good); g.fillEllipse (led);
             g.setColour (ch.solo ? col::good : Colours::black); g.drawEllipse (led, ch.solo ? 2.0f : 1.0f);
             // pan + volume knobs
             drawKnob (g, panKnobRect (row), (ch.pan + 1) * 0.5f, true);
             drawKnob (g, volKnobRect (row), ch.volume, false);
             // insert number
             auto ins = Rectangle<float> ((float) row.getX() + 84, row.getY() + 6.0f, 26, row.getHeight() - 12.0f);
-            g.setColour (Colour (0xff1c0608)); g.fillRoundedRectangle (ins, 3);
+            g.setColour (tok::surface2); g.fillRoundedRectangle (ins, 3);
             g.setColour (col::dim); g.setFont (zfont (11.0f, true)); g.drawText (ch.mixerTrack > 0 ? String (ch.mixerTrack) : "M", ins.toNearestInt(), Justification::centred);
             // name button
             auto nm = Rectangle<float> ((float) row.getX() + 114, row.getY() + 4.0f, nameW - 6.0f, row.getHeight() - 8.0f);
-            ColourGradient ng (ch.colour.withMultipliedBrightness (c == armed ? 0.9f : 0.55f), nm.getX(), nm.getY(), Colour (0xff1a0507), nm.getRight(), nm.getBottom(), false);
-            g.setGradientFill (ng); g.fillRoundedRectangle (nm, 4);
-            g.saveState(); Path np; np.addRoundedRectangle (nm, 4); g.reduceClipRegion (np); g.setTiledImageFill (art::tile (2), 0, 0, 0.3f); g.fillRect (nm); g.restoreState();
-            g.setColour (c == armed ? col::accent : Colours::black.withAlpha (0.7f)); g.drawRoundedRectangle (nm, 4, c == armed ? 1.6f : 1.0f);
+            g.setColour (c == armed ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (nm, tok::radiusSm);
+            g.setColour (ch.colour); g.fillRoundedRectangle (nm.getX() + 1, nm.getY() + 3, 3.0f, nm.getHeight() - 6, 1.5f);
+            g.setColour (c == armed ? col::accent : tok::border); g.drawRoundedRectangle (nm.reduced (0.5f), tok::radiusSm, c == armed ? 1.5f : 1.0f);
             const bool dead = ch.type == InstType::Plugin && ch.plugin == nullptr;
             g.setColour (dead ? col::dim : col::text); g.setFont (zfont (12.5f, true));
             g.drawText (ch.name, nm.reduced (8, 0).withTrimmedRight (dead ? 14 : 0).toNearestInt(), Justification::centredLeft, true);
@@ -262,13 +261,13 @@ public:
             }
             // selected LED
             auto sel = Rectangle<float> (nm.getRight() + 3, row.getCentreY() - 4.0f, 6, 8);
-            g.setColour (c == armed ? col::good : Colour (0xff2a1014)); g.fillRoundedRectangle (sel, 2);
+            g.setColour (c == armed ? col::good : tok::surface3); g.fillRoundedRectangle (sel, 2);
             // steps or mini preview
             const auto* notes = pat.channelNotes (c);
             if (notes != nullptr && ! isStepLike (*notes, ch.rootNote))
             {
                 auto pr = Rectangle<float> ((float) stepX0(), row.getY() + 4.0f, (float) (stepW() * jmin (steps, visibleSteps())), row.getHeight() - 8.0f);
-                g.setColour (Colour (0xff1a0608)); g.fillRoundedRectangle (pr, 3);
+                g.setColour (tok::surface2); g.fillRoundedRectangle (pr, 3);
                 int lo = 127, hi = 0; for (auto& n : *notes) { lo = jmin (lo, n.pitch); hi = jmax (hi, n.pitch); }
                 const float range = (float) jmax (8, hi - lo + 1);
                 g.setColour (ch.colour.brighter (0.3f));
@@ -287,7 +286,7 @@ public:
                     const int abs = firstStep + s;
                     const bool on = stepOn (c, abs);
                     const bool altBeat = (abs / 4) % 2 == 1;
-                    Colour base = on ? ch.colour : (altBeat ? Colour (0xff2e1012) : Colour (0xff231012));
+                    Colour base = on ? ch.colour : (altBeat ? tok::surface4 : tok::surface3);
                     if (abs == playStep) base = on ? base.brighter (0.6f) : base.brighter (0.25f);
                     ColourGradient sg (base.brighter (on ? 0.25f : 0.08f), r.getX(), r.getY(), base.darker (on ? 0.35f : 0.2f), r.getX(), r.getBottom(), false);
                     g.setGradientFill (sg); g.fillRoundedRectangle (r, 3);
@@ -309,7 +308,7 @@ public:
         if (graphB.getToggleState())
         {
             auto gr = graphRect();
-            g.setColour (Colour (0xff0a0203)); g.fillRect (gr);
+            g.setColour (tok::surface0); g.fillRect (gr);
             g.setColour (col::line); g.drawHorizontalLine (gr.getY(), 0, (float) getWidth());
             const int c = st.selectedChannel;
             const bool bip = graphMode == 1 || graphMode == 2 || graphMode == 5 || graphMode == 6;
@@ -479,10 +478,10 @@ private:
     {
         const float a0 = MathConstants<float>::pi * 1.25f, a1 = MathConstants<float>::pi * 2.75f;
         const float ang = a0 + jlimit (0.0f, 1.0f, v) * (a1 - a0), cx = r.getCentreX(), cy = r.getCentreY(), rad = r.getWidth() * 0.5f - 1;
-        ColourGradient body (Colour (0xff3a1418), cx, r.getY(), Colour (0xff0e0405), cx, r.getBottom(), false);
+        ColourGradient body (tok::border, cx, r.getY(), tok::surface1, cx, r.getBottom(), false);
         g.setGradientFill (body); g.fillEllipse (r.reduced (3));
         Path track; track.addCentredArc (cx, cy, rad, rad, 0, a0, a1, true);
-        g.setColour (Colour (0xff2a0c10)); g.strokePath (track, PathStrokeType (2.0f));
+        g.setColour (tok::surface3); g.strokePath (track, PathStrokeType (2.0f));
         const float from = bipolar ? (a0 + a1) * 0.5f : a0;
         Path val; val.addCentredArc (cx, cy, rad, rad, 0, jmin (from, ang), jmax (from, ang), true);
         g.setColour (col::accent); g.strokePath (val, PathStrokeType (2.0f));

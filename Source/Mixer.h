@@ -100,9 +100,9 @@ public:
         auto& mt = *st.project.mixer[(size_t) track];
         const bool sel = st.selectedMixer == track;
         auto r = getLocalBounds().toFloat().reduced (1);
-        ColourGradient bg (sel ? Colour (0xff3a0a12) : Colour (0xff180507), 0, r.getY(), Colour (0xff0a0203), 0, r.getBottom(), false);
+        ColourGradient bg (sel ? tok::border : tok::surface2, 0, r.getY(), tok::surface0, 0, r.getBottom(), false);
         g.setGradientFill (bg); g.fillRoundedRectangle (r, 3);
-        g.setColour (sel ? col::accent : Colour (0xff2e0b10)); g.drawRoundedRectangle (r, 3, sel ? 1.5f : 1.0f);
+        g.setColour (sel ? col::accent : tok::surface4); g.drawRoundedRectangle (r, 3, sel ? 1.5f : 1.0f);
         // number + name
         g.setColour (track == 0 ? col::accent : col::dim); g.setFont (zfont (11.0f, true));
         g.drawText (track == 0 ? "M" : String (track), 0, 3, getWidth(), 14, Justification::centred);
@@ -117,8 +117,8 @@ public:
         auto drawBar = [&] (Rectangle<float> b, float pk)
         {
             const float db = Decibels::gainToDecibels (pk, -60.0f), h = jlimit (0.0f, 1.0f, (db + 60.0f) / 63.0f) * b.getHeight();
-            ColourGradient mg (Colour (0xffffd060), 0, b.getY(), Colour (0xff8a0010), 0, b.getBottom(), false);
-            mg.addColour (0.15, col::ember); mg.addColour (0.4, col::accent);
+            ColourGradient mg (tok::meterHigh, 0, b.getY(), tok::meterLow, 0, b.getBottom(), false);
+            mg.addColour (0.08, tok::meterHigh); mg.addColour (0.2, tok::meterMid); mg.addColour (0.35, tok::meterLow);
             g.setGradientFill (mg); g.fillRect (b.withTop (b.getBottom() - h));
         };
         drawBar (m.withWidth (m.getWidth() * 0.5f - 0.5f), mt.peakL.load());
@@ -130,7 +130,7 @@ public:
         if (track == 0)
         {   // clip light
             auto cl = Rectangle<float> (m.getX() - 1, m.getY() - 12, m.getWidth() + 2, 8);
-            g.setColour (mt.clips.load() > 0 ? Colour (0xffff2020) : Colour (0xff2a0a0c)); g.fillRoundedRectangle (cl, 2);
+            g.setColour (mt.clips.load() > 0 ? tok::danger : tok::surface3); g.fillRoundedRectangle (cl, 2);
         }
         // fx dots: one per used slot
         int used = 0; for (auto& s : mt.slots) used += s != nullptr;
@@ -146,7 +146,7 @@ public:
             bool sendsHere = sm.route == track;
             for (auto& sd : sm.sends) sendsHere |= sd.level > 0 && sd.target == track;
             auto ar = routeRect();
-            g.setColour (sendsHere ? col::accent : Colour (0xff3a1016));
+            g.setColour (sendsHere ? col::accent : tok::border);
             Path p; p.addTriangle (ar.getX(), ar.getY(), ar.getRight(), ar.getY(), ar.getCentreX(), ar.getBottom()); g.fillPath (p);
         }
     }
@@ -313,10 +313,10 @@ public:
 
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff080203));
+        g.fillAll (tok::surface0);
         auto sr = side.getBounds();
-        g.setColour (Colour (0xff120405)); g.fillRect (sr);
-        g.setColour (Colour (0xff3a0e14)); g.drawVerticalLine (sr.getX() - 1, 0, (float) getHeight());
+        g.setColour (tok::surface1); g.fillRect (sr);
+        g.setColour (tok::border); g.drawVerticalLine (sr.getX() - 1, 0, (float) getHeight());
     }
     void resized() override
     {
@@ -408,9 +408,9 @@ private:
         void paintButton (Graphics& g, bool over, bool) override
         {
             auto r = getLocalBounds().toFloat().reduced (1);
-            g.setColour (used ? (bypassed ? Colour (0xff1c0a0c) : Colour (0xff2a090e)) : Colour (0xff100405)); g.fillRoundedRectangle (r, 3);
-            g.setColour (over ? col::accent : Colour (0xff3a1016)); g.drawRoundedRectangle (r, 3, 1);
-            g.setColour (used ? (bypassed ? col::dim : col::good) : Colour (0xff3a1016)); g.fillEllipse (r.getX() + 6, r.getCentreY() - 3, 6, 6);
+            g.setColour (used ? (bypassed ? tok::surface2 : tok::surface3) : tok::surface1); g.fillRoundedRectangle (r, 3);
+            g.setColour (over ? col::accent : tok::border); g.drawRoundedRectangle (r, 3, 1);
+            g.setColour (used ? (bypassed ? col::dim : col::good) : tok::border); g.fillEllipse (r.getX() + 6, r.getCentreY() - 3, 6, 6);
             g.setColour (used ? (bypassed ? col::dim : col::text) : col::dim); g.setFont (zfont (12.0f, used));
             g.drawText (used || label.isNotEmpty() ? label : "Slot " + String (index + 1) + "   +", r.withTrimmedLeft (18).withTrimmedRight (used ? 60 : 0).toNearestInt(), Justification::centredLeft, true);
             if (used) { g.setColour (col::dim); g.setFont (zfont (10.0f)); g.drawText (info, r.withTrimmedRight (6).toNearestInt(), Justification::centredRight); }

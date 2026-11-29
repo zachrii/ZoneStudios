@@ -1032,7 +1032,7 @@ public:
         copyB.onClick = [this] { SystemClipboard::copyTextToClipboard (collab.code); if (st.notify) st.notify ("Session code " + collab.code + " copied - send it to your collaborators."); };
         addAndMakeVisible (log);
         log.setMultiLine (true); log.setReadOnly (true); log.setScrollbarsShown (true);
-        log.setColour (TextEditor::backgroundColourId, Colour (0xff080203));
+        log.setColour (TextEditor::backgroundColourId, tok::surface0);
         chatIn.onReturnKey = [this] { collab.sendChat (chatIn.getText()); chatIn.clear(); };
         collab.onChange = [this] { refresh(); };
         server.onReturnKey = [this] { remember(); };
@@ -1043,7 +1043,7 @@ public:
 
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff0b0304));
+        g.fillAll (tok::surface0);
         g.setColour (col::accent); g.setFont (zfont (16.0f, true));
         g.drawText ("LIVE SESSION", 12, 8, 300, 22, Justification::centredLeft);
         g.setColour (collab.inSession() ? (collab.online() ? col::good : col::ember) : col::dim); g.setFont (zfont (12.0f));
