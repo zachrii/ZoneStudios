@@ -414,6 +414,7 @@ struct Clip
     bool muted = false;
     String name;
     Colour colour { 0 };     // 0 = default
+    int takeGroup = 0, take = 0;   // recorded takes: clips of one group are alternatives (comping); 0 = not a take
     AutoTarget target;
     std::vector<AutoPoint> points;
 

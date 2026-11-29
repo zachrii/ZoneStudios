@@ -16,6 +16,7 @@
 #include "AudioEditor.h"
 #include "Collab.h"
 #include "FLImport.h"
+#include "Takes.h"
 #if JUCE_MAC
  #include <mach/mach.h>
 #elif JUCE_WINDOWS
@@ -942,6 +943,10 @@ private:
         take.clear(); midiTake.clear();
         st.engine.recordStartSteps = st.engine.songMode ? st.engine.position.load() : 0.0;
         if (hasMic) st.engine.songMode = true;
+        recLoopA = st.engine.loopStart; recLoopB = st.engine.loopEnd;
+        // punch: start a little before the punch-in so you hear the song lead into it
+        if (hasMic && st.engine.punchOut > st.engine.punchIn && (st.engine.position < st.engine.punchIn - 16 || st.engine.position >= st.engine.punchOut))
+            st.engine.position = st.engine.recordStartSteps = jmax (recLoopB > recLoopA ? recLoopA : 0.0, st.engine.punchIn - 16.0);
         st.engine.recording = true;
         if (st.countInBars > 0) st.engine.startCountIn (st.countInBars);
         st.engine.play();
@@ -969,23 +974,42 @@ private:
     void commitTake (int track)
     {
         const double sr = st.engine.getSampleRate();
-        auto asset = std::make_shared<AudioAsset>();
-        asset->name = "Vocal take " + String (++takeCount);
-        asset->sampleRate = sr;
-        asset->buffer.setSize (2, (int) take.size());
-        asset->buffer.copyFrom (0, 0, take.data(), (int) take.size());
-        asset->buffer.copyFrom (1, 0, take.data(), (int) take.size());
-        // save the raw take in the chosen bit depth (also shows up in the Browser under Recorded)
-        asset->file = AppState::recordedDir().getChildFile (File::createLegalFileName (st.project.name) + " - take " + String (takeCount) + " " + Time::getCurrentTime().formatted ("%H-%M-%S") + ".wav");
-        Packs::writeWav (asset->file, asset->buffer, sr, st.recordBits);
-        const double stepsPerSec = st.project.bpm / 60.0 * kStepsPerBeat;
-        Clip c; c.kind = Clip::AudioClip; c.track = track;
-        c.start = st.engine.recordStartSteps;
-        c.offsetSec = st.engine.getRoundTripLatency() / sr;      // line the take up with the beat
-        c.length = jmax (1.0, (take.size() / sr - c.offsetSec) * stepsPerSec);
+        ++takeCount;
+        // keep the whole raw recording too (Browser > Recorded), in the chosen bit depth
+        AudioBuffer<float> raw (1, (int) take.size());
+        raw.copyFrom (0, 0, take.data(), (int) take.size());
+        const auto rawFile = AppState::recordedDir().getChildFile (File::createLegalFileName (st.project.name) + " - take " + String (takeCount) + " " + Time::getCurrentTime().formatted ("%H-%M-%S") + ".wav");
+        Packs::writeWav (rawFile, raw, sr, st.recordBits);
+        // split into takes: one per pass through the loop, cropped to the punch range
+        const auto slices = Takes::split ((int64) take.size(), sr, st.project.bpm, st.engine.recordStartSteps, recLoopA, recLoopB,
+                                          st.engine.punchIn, st.engine.punchOut, (int64) st.engine.getRoundTripLatency());
+        if (slices.empty()) { if (st.notify) st.notify ("Nothing was recorded inside the punch range. The full recording is saved in Browser > Recorded."); return; }
         st.checkpoint();
-        st.edit ([&] (Project& p) { p.assets.push_back (asset); c.asset = (int) p.assets.size() - 1; p.clips.push_back (c); });
-        if (st.notify) st.notify ("Take saved on track " + String (track + 1) + " (" + String (st.recordBits) + "-bit). Press PLAY to hear it, or REC for another take.");
+        int group = 0;
+        st.edit ([&] (Project& p)
+        {
+            group = slices.size() > 1 ? Takes::newGroupId (p) : 0;
+            for (size_t k = 0; k < slices.size(); ++k)
+            {
+                const auto& sl = slices[k];
+                auto asset = std::make_shared<AudioAsset>();
+                asset->name = "Vocal take " + String (takeCount) + (slices.size() > 1 ? "." + String ((int) k + 1) : String());
+                asset->sampleRate = sr; asset->file = rawFile;
+                asset->buffer.setSize (2, (int) sl.numSamples);
+                asset->buffer.copyFrom (0, 0, take.data() + sl.sampleStart, (int) sl.numSamples);
+                asset->buffer.copyFrom (1, 0, take.data() + sl.sampleStart, (int) sl.numSamples);
+                p.assets.push_back (asset);
+                Clip c; c.kind = Clip::AudioClip; c.track = track; c.start = sl.songStart; c.length = jmax (0.25, sl.lengthSteps);
+                c.asset = (int) p.assets.size() - 1;
+                if (group > 0) { c.takeGroup = group; c.take = (int) k + 1; c.muted = k + 1 != slices.size(); }   // newest take plays
+                p.clips.push_back (c);
+            }
+        });
+        if (st.notify)
+        {
+            if (slices.size() > 1) st.notify (String ((int) slices.size()) + " takes recorded on track " + String (track + 1) + ". The last one plays: right-click it > Takes to pick another, or slice it (C) to comp the best parts.");
+            else st.notify ("Take saved on track " + String (track + 1) + " (" + String (st.recordBits) + "-bit)" + (st.engine.punchOut > st.engine.punchIn ? ", punched in at bar " + String ((int) (slices[0].songStart / 16) + 1) : String()) + ". Press PLAY to hear it, or REC for another take.");
+        }
     }
 
     void commitMidi()
@@ -1638,6 +1662,7 @@ private:
     std::unique_ptr<ExportJob> exportJob;
     std::vector<float> take;
     std::vector<Engine::MidiRec> midiTake;
+    double recLoopA = 0, recLoopB = 0;
     Component::SafePointer<Component> hovered;
     String hint, hoverHelp;
     uint32 hintTime = 0, lastAutosave = 0;

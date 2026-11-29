@@ -244,6 +244,7 @@ private:
         e.setAttribute ("gain", c.gain); e.setAttribute ("pitch", c.pitch); e.setAttribute ("reverse", c.reverse);
         e.setAttribute ("fin", c.fadeIn); e.setAttribute ("fout", c.fadeOut); e.setAttribute ("muted", c.muted);
         e.setAttribute ("name", c.name); e.setAttribute ("colour", (int) c.colour.getARGB());
+        if (c.takeGroup > 0) { e.setAttribute ("tg", c.takeGroup); e.setAttribute ("tn", c.take); }
         if (c.kind == Clip::AutomationClip)
         {
             e.setAttribute ("tk", (int) c.target.kind); e.setAttribute ("ti", c.target.index); e.setAttribute ("ts", c.target.slot); e.setAttribute ("tp", c.target.param);
@@ -258,6 +259,7 @@ private:
         c.gain = (float) e.getDoubleAttribute ("gain", 1.0); c.pitch = (float) e.getDoubleAttribute ("pitch"); c.reverse = e.getBoolAttribute ("reverse");
         c.fadeIn = e.getDoubleAttribute ("fin"); c.fadeOut = e.getDoubleAttribute ("fout"); c.muted = e.getBoolAttribute ("muted");
         c.name = e.getStringAttribute ("name"); c.colour = Colour ((uint32) e.getIntAttribute ("colour"));
+        c.takeGroup = e.getIntAttribute ("tg"); c.take = e.getIntAttribute ("tn");
         c.target.kind = (AutoTarget::Kind) e.getIntAttribute ("tk"); c.target.index = e.getIntAttribute ("ti");
         c.target.slot = e.getIntAttribute ("ts"); c.target.param = e.getIntAttribute ("tp");
         for (auto* pe : e.getChildWithTagNameIterator ("P")) c.points.push_back ({ pe->getDoubleAttribute ("x"), (float) pe->getDoubleAttribute ("y"), (float) pe->getDoubleAttribute ("t") });

@@ -1,6 +1,7 @@
 // Zone Studios - Playlist: the arrangement with pattern, audio and automation clips
 #pragma once
 #include "AppState.h"
+#include "Takes.h"
 #include "Art.h"
 
 namespace zs
@@ -106,6 +107,13 @@ public:
             g.setColour (col::accent.withAlpha (0.25f)); g.fillRect (a, (float) toolH, b - a, (float) rulerH);
             g.setColour (col::accent); g.drawLine (a, (float) toolH, a, (float) (toolH + rulerH), 2); g.drawLine (b, (float) toolH, b, (float) (toolH + rulerH), 2);
         }
+        if (st.engine.punchOut > st.engine.punchIn)
+        {
+            const float a = stepToX (st.engine.punchIn), b = stepToX (st.engine.punchOut);
+            g.setColour (col::ember.withAlpha (0.22f)); g.fillRect (a, (float) toolH + rulerH - 6, b - a, 6.0f);
+            g.setColour (col::ember); g.fillRect (a, (float) toolH + rulerH - 6, 2.0f, 6.0f); g.fillRect (b - 2, (float) toolH + rulerH - 6, 2.0f, 6.0f);
+            g.setFont (zfont (9.5f, true)); g.drawText ("PUNCH", (int) a + 3, toolH + rulerH - 16, 50, 10, Justification::centredLeft);
+        }
         for (auto& mk : st.project.markers)
         {
             const float x = stepToX (mk.pos);
@@ -146,7 +154,7 @@ public:
             g.drawVerticalLine ((int) x, (float) gridArea.getY(), (float) gridArea.getBottom());
         }
         // clips
-        for (int i = 0; i < (int) st.project.clips.size(); ++i) paintClip (g, st.project.clips[(size_t) i], selected.count (i) > 0);
+        for (int i = 0; i < (int) st.project.clips.size(); ++i) if (! hiddenTake (i)) paintClip (g, st.project.clips[(size_t) i], selected.count (i) > 0);
         // live recording preview
         if (liveTake != nullptr && liveTrack >= 0 && ! liveTake->empty())
         {
@@ -308,8 +316,28 @@ public:
                 g.setColour (ink); g.drawEllipse (x - 4, y - 4, 8, 8, 1.5f);
             }
         }
+        if (c.takeGroup > 0)
+        {
+            const String badge = "TAKE " + String (c.take) + "/" + String (Takes::numTakes (st.project, c.takeGroup));
+            const float bw = 62;
+            auto br = Rectangle<float> (r.getRight() - bw - 3, r.getY() + 2, bw, jmin (13.0f, r.getHeight() - 4));
+            if (br.getX() > r.getX() + 40)
+            {
+                g.setColour (Colours::black.withAlpha (0.6f)); g.fillRoundedRectangle (br, 3);
+                g.setColour (col::ember); g.setFont (zfont (9.5f, true)); g.drawText (badge, br, Justification::centred);
+            }
+        }
         g.setColour (isSel ? Colours::white : Colours::black.withAlpha (0.7f));
         g.drawRect (r, isSel ? 1.5f : 1.0f);
+    }
+    // a muted take hidden behind the take that plays in the same spot (comping)
+    bool hiddenTake (int i) const
+    {
+        const auto& c = st.project.clips[(size_t) i];
+        if (c.takeGroup <= 0 || ! c.muted) return false;
+        for (auto& o : st.project.clips)
+            if (&o != &c && o.takeGroup == c.takeGroup && o.track == c.track && ! o.muted && o.start < c.start + c.length - 1e-6 && c.start < o.start + o.length - 1e-6) return true;
+        return false;
     }
 
     void resized() override
@@ -372,7 +400,7 @@ public:
     }
     int clipAt (Point<float> p) const
     {
-        for (int i = (int) st.project.clips.size() - 1; i >= 0; --i) if (clipRect (st.project.clips[(size_t) i]).contains (p)) return i;
+        for (int i = (int) st.project.clips.size() - 1; i >= 0; --i) if (! hiddenTake (i) && clipRect (st.project.clips[(size_t) i]).contains (p)) return i;
         return -1;
     }
 
@@ -682,6 +710,11 @@ private:
             if (near >= 0) { m.addItem (1, "Remove marker \"" + st.project.markers[(size_t) near].name + "\""); m.addItem (2, "Rename marker..."); }
             m.addItem (3, "Clear loop region", st.engine.loopEnd > st.engine.loopStart);
             m.addItem (4, "Loop from here to the next marker");
+            m.addSeparator();
+            m.addItem (5, "Punch in here (recording starts at bar " + String ((int) (at / 16) + 1) + ")");
+            m.addItem (6, "Punch out here", st.engine.punchIn < at);
+            m.addItem (7, "Set punch range to the loop region", st.engine.loopEnd > st.engine.loopStart);
+            m.addItem (8, "Clear punch range", st.engine.punchOut > st.engine.punchIn);
             m.showMenuAsync (PopupMenu::Options(), [this, at, near] (int r)
             {
                 const StringArray names { "Intro", "Verse", "Pre-Chorus", "Chorus", "Hook", "Bridge", "Breakdown", "Drop", "Outro" };
@@ -702,6 +735,11 @@ private:
                 }
                 else if (r == 1) st.edit ([near] (Project& p) { if (isPositiveAndBelow (near, (int) p.markers.size())) p.markers.erase (p.markers.begin() + near); });
                 else if (r == 3) { st.engine.loopStart = 0; st.engine.loopEnd = 0; }
+                else if (r == 5) { st.engine.punchIn = at; if (st.engine.punchOut <= at) st.engine.punchOut = at + 16; }
+                else if (r == 6) st.engine.punchOut = at;
+                else if (r == 7) { st.engine.punchIn = st.engine.loopStart.load(); st.engine.punchOut = st.engine.loopEnd.load(); }
+                else if (r == 8) { st.engine.punchIn = 0; st.engine.punchOut = 0; }
+                if (r >= 5 && r <= 7 && st.notify) st.notify ("Punch range set: when you record, only bars " + String ((int) (st.engine.punchIn / 16) + 1) + "-" + String ((int) std::ceil (st.engine.punchOut / 16)) + " are kept. Recording starts a bar early so you hear the lead-in.");
                 else if (r == 4)
                 {
                     double end = st.project.songLengthSteps();
@@ -826,9 +864,25 @@ private:
 
     void sliceClip (int ci, double at)
     {
+        if (st.project.clips[(size_t) ci].takeGroup > 0)
+        {
+            // comping: cut every take of the group here, so each section can use a different take
+            const int g = st.project.clips[(size_t) ci].takeGroup, tr = st.project.clips[(size_t) ci].track;
+            st.checkpoint();
+            for (int i = (int) st.project.clips.size(); --i >= 0;)
+            {
+                const auto& o = st.project.clips[(size_t) i];
+                if (o.takeGroup == g && o.track == tr && at > o.start + 0.01 && at < o.start + o.length - 0.01) sliceOne (i, at);
+            }
+            return;
+        }
+        st.checkpoint();
+        sliceOne (ci, at);
+    }
+    void sliceOne (int ci, double at)
+    {
         auto c = st.project.clips[(size_t) ci];
         if (at <= c.start + 0.01 || at >= c.start + c.length - 0.01) return;
-        st.checkpoint();
         st.edit ([&] (Project& p)
         {
             auto& a = p.clips[(size_t) ci];
@@ -906,6 +960,15 @@ private:
         }
         if (c.kind == Clip::PatternClip) { m.addItem (5, "Open in Channel Rack / Piano Roll"); m.addItem (6, "Make unique (copy the pattern)"); }
         if (c.kind == Clip::AutomationClip) { m.addItem (7, "Reset curve to flat"); m.addItem (8, "Invert curve"); }
+        if (c.takeGroup > 0)
+        {
+            PopupMenu takes;
+            const int n = Takes::numTakes (st.project, c.takeGroup);
+            std::set<int> here; for (int i : Takes::siblings (st.project, ci)) here.insert (st.project.clips[(size_t) i].take);
+            for (int t = 1; t <= n; ++t) takes.addItem (800 + t, "Take " + String (t), here.count (t) > 0, t == c.take && ! c.muted);
+            m.addSubMenu ("Takes (pick the one that plays here)", takes);
+            m.addItem (14, "Keep only this take here (delete the others)");
+        }
         m.addItem (9, c.muted ? "Unmute" : "Mute");
         m.addItem (10, "Split at playhead");
         m.addItem (11, "Duplicate (Cmd+D)");
@@ -958,6 +1021,20 @@ private:
         else if (r == 10) sliceClip (ci, st.engine.position.load());
         else if (r == 11) duplicateSelection();
         else if (r == 12) deleteClips (sel);
+        else if (r > 800 && r < 900)
+        {
+            st.checkpoint();
+            st.edit ([&] (Project& p) { Takes::choose (p, ci, r - 800); });
+            selected.clear();
+            for (int i : Takes::siblings (st.project, ci)) if (! st.project.clips[(size_t) i].muted) selected.insert (i);
+        }
+        else if (r == 14)
+        {
+            std::vector<int> others;
+            for (int i : Takes::siblings (st.project, ci)) if (i != ci) others.push_back (i);
+            st.edit ([&] (Project& p) { p.clips[(size_t) ci].muted = false; });
+            if (! others.empty()) deleteClips (others);
+        }
         else if (r == 13) { if (onEditAudio) onEditAudio (st.project.clips[(size_t) ci].asset); }
         else if (r == 99) forSel ([] (Clip& c) { c.colour = Colour (0); });
         else if (r >= 100 && r < 108) forSel ([r] (Clip& c) { c.colour = col::channelColour (r - 100); });

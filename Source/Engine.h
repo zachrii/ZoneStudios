@@ -29,6 +29,7 @@ public:
     std::atomic<bool> monitorInput { true };
     std::atomic<float> inputPeak { 0 };
     std::atomic<double> loopStart { 0 }, loopEnd { 0 };   // song-mode loop (0/0 = whole song)
+    std::atomic<double> punchIn { 0 }, punchOut { 0 };    // recording keeps only this range (0/0 = no punch)
     std::atomic<int> liveChannel { 0 };        // channel the MIDI keyboard plays
     std::atomic<bool> midiRecord { true };     // record MIDI notes while recording
     std::atomic<float> masterPitch { 0 };      // semitones (instruments)
