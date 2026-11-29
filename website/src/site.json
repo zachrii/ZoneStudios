@@ -1,6 +1,6 @@
 {
   "url": "https://zachrii.github.io/ZoneStudios",
-  "version": "2.3",
+  "version": "3.0",
   "updated": "29 November 2026",
   "contactEmail": "",
   "downloads": {
@@ -13,7 +13,7 @@
     "lead": "Simple pricing is on the way. No checkout is live yet, so nothing on this page takes payment.",
     "plans": [
       { "name": "Zone Studios", "price": "Announced at launch", "primary": true, "blurb": "The full studio, every feature on this site.",
-        "includes": ["Mac and Windows", "All instruments and 25 effects", "Live Session collaboration", "Every update in the 2.x series", "The full learning center"],
+        "includes": ["Mac and Windows", "All instruments and 25 effects", "Live Session collaboration", "Every update in the 3.x series", "The full learning center"],
         "cta": { "text": "Download the current build", "href": "download.html" } },
       { "name": "Learning center", "price": "Free", "primary": false, "blurb": "Every course and lesson, for everyone.",
         "includes": ["15 courses", "Walkthroughs on real screenshots", "Practice projects", "Shortcut reference"],
@@ -22,6 +22,16 @@
     "note": "When paid licences open, this page will show the price, what's included and how licences move between computers before anyone is asked to pay."
   },
   "releases": [
+    { "version": "3.0", "date": "November 2026", "items": [
+      "808s no longer overlap: the Sampler's volume envelope works like FL Studio (on = the sound stops where the note stops). New 808s start that way and cut themselves",
+      "FL Studio projects bring across each sound's envelope and cut settings",
+      "Instrument plugins (like Serum) load one at a time with a retry; one that fails is named in the import report and starts again on double-click",
+      "New window system: dock windows to any side, tab them, drag dividers, snap to edges, resize from any edge, minimise, keep on top, pop out to a second screen",
+      "Workspaces: Production, Beat Making, Recording, Vocal Mixing, Sound Design, Mastering, Minimal, plus your own (save, rename, export, import)",
+      "Each project remembers its window layout; Cmd+` switches windows",
+      "The Browser and Sampler are now real windows",
+      "Two looks under Options > Look: Anaconda (the snake look) and Studio (clean charcoal)",
+      "Reduce motion and window-animation options" ] },
     { "version": "2.3", "date": "November 2026", "items": [
       "Zone Sampler 2: volume, pitch and filter envelopes with curves, LFO, loops with crossfade, mono / legato glide, choke groups, normalize, trim silence",
       "Drum Pads (F2): 16 pads, keyboard play, layers, choke groups, recording",
