@@ -45,6 +45,7 @@ struct Presets
         e->setAttribute ("wave", s.wave); e->setAttribute ("a", s.attack); e->setAttribute ("d", s.decay); e->setAttribute ("s", s.sustain);
         e->setAttribute ("r", s.release); e->setAttribute ("cut", s.cutoff); e->setAttribute ("res", s.resonance);
         e->setAttribute ("det", s.detune); e->setAttribute ("oct", s.octave); e->setAttribute ("glide", s.glide);
+        s.writeExtra (*e);
         c.sampler.writeLegacy (*e);
         if (c.type == InstType::Plugin)
             if (auto x = parseXML (c.plugin != nullptr ? AppState::instrumentXml (*c.plugin) : c.missingPlugin)) e->addChildElement (x.release());
@@ -73,6 +74,7 @@ struct Presets
         s.sustain = (float) e.getDoubleAttribute ("s", 0.7); s.release = (float) e.getDoubleAttribute ("r", 0.25); s.cutoff = (float) e.getDoubleAttribute ("cut", 6000);
         s.resonance = (float) e.getDoubleAttribute ("res", 0.2); s.detune = (float) e.getDoubleAttribute ("det", 0.2);
         s.octave = e.getIntAttribute ("oct"); s.glide = (float) e.getDoubleAttribute ("glide", 0.06);
+        s.readExtra (e);
         c.sampler.readLegacy (e);
         c.plugin = nullptr; c.missingPlugin = {};
         if (c.type == InstType::Plugin)

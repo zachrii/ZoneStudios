@@ -975,6 +975,11 @@ public:
 };
 
 // ------------------------------------------------------------------------------------------------ factory
+} // namespace zs
+#include "FX2.h"
+namespace zs
+{
+
 struct FXInfo { const char* id; const char* name; const char* blurb; };
 inline const std::vector<FXInfo>& zoneFXList()
 {
@@ -987,6 +992,8 @@ inline const std::vector<FXInfo>& zoneFXList()
         { "multicomp", "Zone Multiband", "3-band compressor" }, { "softclip", "Soft Clipper", "Smooth peak clipper" },
         { "filter", "Zone Filter", "Resonant filter + tempo LFO" }, { "autopan", "Auto Pan", "Auto-pan / tremolo" },
         { "pitchshift", "Pitch Shifter", "Shift pitch, keep timing" }, { "convolver", "Zone Convolver", "Impulse-response reverb" },
+        { "strike", "Strike", "Transient shaper" }, { "gate", "Zone Gate", "Noise gate" }, { "deesser", "De-Esser", "Tames harsh S sounds" },
+        { "bitcrush", "Bit Crush", "Lo-fi bits / sample rate" }, { "tape", "Warm Tape", "Tape saturation + wow" }, { "vocoder", "Zone Vocoder", "Robot voice" },
         { "spectrum", "Zone Spectrum", "Frequency analyser" }, { "tuner", "Zone Tuner", "Tuner" } };
     return v;
 }
@@ -1011,6 +1018,12 @@ inline std::unique_ptr<ZoneFX> createZoneFX (const String& id)
     if (id == "convolver") return std::make_unique<ZoneConvolver>();
     if (id == "spectrum") return std::make_unique<SpectrumFX>();
     if (id == "tuner") return std::make_unique<TunerFX>();
+    if (id == "strike") return std::make_unique<Strike>();
+    if (id == "gate") return std::make_unique<ZoneGate>();
+    if (id == "deesser") return std::make_unique<DeEsser>();
+    if (id == "bitcrush") return std::make_unique<BitCrush>();
+    if (id == "tape") return std::make_unique<WarmTape>();
+    if (id == "vocoder") return std::make_unique<ZoneVocoder>();
     return nullptr;
 }
 inline PluginDescription zoneFXDescription (const String& id)

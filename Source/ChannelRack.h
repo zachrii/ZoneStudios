@@ -36,9 +36,10 @@ public:
                 st.edit ([this] (Project& p) { auto& cc = p.channels[(size_t) channel]; cc.synthPreset = combo.getSelectedId() - 1; cc.synth = synthPresets()[(size_t) cc.synthPreset].p; });
                 st.engine.updateSynthParams (channel); refreshKnobs();
             };
-            combo2.addItemList ({ "Saw", "Square", "Sine", "Supersaw", "Triangle" }, 1);
+            combo2.addItemList ({ "Saw", "Square", "Sine", "Supersaw", "Triangle", "FM", "Wavetable" }, 1);
             combo2.setSelectedId (c.synth.wave + 1, dontSendNotification);
-            combo2.onChange = [this] { synth ([this] (SynthParams& sp) { sp.wave = combo2.getSelectedId() - 1; }); };
+            combo2.onChange = [this] { synth ([this] (SynthParams& sp) { sp.wave = combo2.getSelectedId() - 1; }); engineKnobs(); };
+            setHelp (combo2, "Oscillator: classic shapes, FM (bells, e-pianos, growls) or Wavetable (morphing shapes)");
             knob ("ATTACK", 0.001f, 3.0f, c.synth.attack, [this] (float v) { synth ([v] (SynthParams& sp) { sp.attack = v; }); }, 0.2f);
             knob ("DECAY", 0.01f, 3.0f, c.synth.decay, [this] (float v) { synth ([v] (SynthParams& sp) { sp.decay = v; }); }, 0.4f);
             knob ("SUSTAIN", 0, 1, c.synth.sustain, [this] (float v) { synth ([v] (SynthParams& sp) { sp.sustain = v; }); });
@@ -72,6 +73,8 @@ public:
         }
         knob ("VOLUME", 0, 1, c.volume, [this] (float v) { st.edit ([&] (Project& p) { p.channels[(size_t) channel].volume = v; }); });
         knob ("PAN", -1, 1, c.pan, [this] (float v) { st.edit ([&] (Project& p) { p.channels[(size_t) channel].pan = v; }); }, 0, 0, true);
+        baseKnobs = knobs.size();
+        if (c.type == InstType::Synth) engineKnobs();
         setSize (560, 100 + ((knobs.size() + 5) / 6) * 92);
         startTimerHz (10);
     }
@@ -127,12 +130,34 @@ private:
         auto* l = labels.add (new Label ({}, name)); l->setJustificationType (Justification::centred); l->setFont (zfont (11.0f, true)); l->setColour (Label::textColourId, col::dim); addAndMakeVisible (l);
         auto* vl = values.add (new Label()); vl->setJustificationType (Justification::centred); vl->setFont (zfont (11.0f)); addAndMakeVisible (vl);
     }
+    // extra knobs for the FM / wavetable engines (only shown when that engine is picked)
+    void engineKnobs()
+    {
+        while (knobs.size() > baseKnobs) { knobs.removeLast(); labels.removeLast(); values.removeLast(); }
+        const auto& sp = chan().synth;
+        if (sp.wave == SynthParams::kFM)
+        {
+            knob ("FM RATIO", 0.5f, 12.0f, sp.fmRatio, [this] (float v) { synth ([v] (SynthParams& s) { s.fmRatio = v; }); }, 2.0f, 0.5f);
+            knob ("FM AMOUNT", 0, 10, sp.fmIndex, [this] (float v) { synth ([v] (SynthParams& s) { s.fmIndex = v; }); }, 2.5f);
+            knob ("FM DECAY", 0.01f, 4.0f, sp.fmDecay, [this] (float v) { synth ([v] (SynthParams& s) { s.fmDecay = v; }); }, 0.4f);
+            knob ("FEEDBACK", 0, 1, sp.fmFeedback, [this] (float v) { synth ([v] (SynthParams& s) { s.fmFeedback = v; }); });
+        }
+        else if (sp.wave == SynthParams::kWavetable)
+        {
+            knob ("WT POSITION", 0, 1, sp.wtPos, [this] (float v) { synth ([v] (SynthParams& s) { s.wtPos = v; }); });
+            knob ("WT LFO RATE", 0.02f, 10.0f, sp.wtLfoRate, [this] (float v) { synth ([v] (SynthParams& s) { s.wtLfoRate = v; }); }, 0.8f);
+            knob ("WT LFO DEPTH", 0, 1, sp.wtLfoDepth, [this] (float v) { synth ([v] (SynthParams& s) { s.wtLfoDepth = v; }); });
+        }
+        setSize (560, 100 + ((knobs.size() + 5) / 6) * 92);
+        resized();
+    }
     void refreshKnobs()
     {
         auto& sp = chan().synth;
         const float vals[] = { sp.attack, sp.decay, sp.sustain, sp.release, sp.cutoff, sp.resonance, sp.detune, (float) sp.octave, sp.glide };
         for (int i = 0; i < 9 && i < knobs.size(); ++i) knobs[i]->setValue (vals[i], dontSendNotification);
         combo2.setSelectedId (sp.wave + 1, dontSendNotification);
+        engineKnobs();
     }
     void timerCallback() override
     {
@@ -148,6 +173,7 @@ private:
     ComboBox combo, combo2;
     TextButton loadB; ToggleButton revB, shotB;
     OwnedArray<MiniKnob> knobs; OwnedArray<Label> labels, values;
+    int baseKnobs = 0;
     std::unique_ptr<FileChooser> chooser;
 };
 

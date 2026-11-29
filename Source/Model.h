@@ -48,12 +48,29 @@ inline Note mkNote (int pitch, double start, double length, float vel) { Note n;
 
 struct SynthParams
 {
-    int   wave = 0;          // 0 saw, 1 square, 2 sine, 3 supersaw, 4 triangle
+    int   wave = 0;          // 0 saw, 1 square, 2 sine, 3 supersaw, 4 triangle, 5 FM, 6 wavetable
     float attack = 0.005f, decay = 0.25f, sustain = 0.7f, release = 0.25f;
     float cutoff = 6000.0f, resonance = 0.2f;
     float detune = 0.2f;     // supersaw spread
     int   octave = 0;
     float glide = 0.06f;     // seconds, used by slide notes
+    // FM (wave 5): a sine modulator at ratio x the note bends a sine carrier; the amount falls from fmIndex over fmDecay s
+    float fmRatio = 2.0f, fmIndex = 3.0f, fmDecay = 0.4f, fmFeedback = 0.0f;
+    // wavetable (wave 6): position through 8 morphing shapes, swept by an LFO
+    float wtPos = 0.3f, wtLfoRate = 0.5f, wtLfoDepth = 0.0f;
+    static constexpr int kFM = 5, kWavetable = 6;
+    void writeExtra (XmlElement& e) const
+    {
+        if (wave < kFM) return;
+        e.setAttribute ("fmr", fmRatio); e.setAttribute ("fmi", fmIndex); e.setAttribute ("fmd", fmDecay); e.setAttribute ("fmf", fmFeedback);
+        e.setAttribute ("wtp", wtPos); e.setAttribute ("wtl", wtLfoRate); e.setAttribute ("wtd", wtLfoDepth);
+    }
+    void readExtra (const XmlElement& e)
+    {
+        fmRatio = (float) e.getDoubleAttribute ("fmr", 2.0); fmIndex = (float) e.getDoubleAttribute ("fmi", 3.0);
+        fmDecay = (float) e.getDoubleAttribute ("fmd", 0.4); fmFeedback = (float) e.getDoubleAttribute ("fmf", 0.0);
+        wtPos = (float) e.getDoubleAttribute ("wtp", 0.3); wtLfoRate = (float) e.getDoubleAttribute ("wtl", 0.5); wtLfoDepth = (float) e.getDoubleAttribute ("wtd", 0.0);
+    }
 };
 
 struct SynthPreset { const char* name; const char* category; SynthParams p; };
@@ -76,6 +93,15 @@ inline const std::vector<SynthPreset>& synthPresets()
         { "Music Box",      "Keys",   { 2, 0.001f, 1.20f, 0.0f, 1.00f, 9000.0f, 0.0f, 0.0f, 2 } },
         { "Night Organ",    "Keys",   { 4, 0.01f, 0.30f, 1.0f, 0.10f, 2500.0f, 0.1f, 0.0f, 0 } },
         { "Siren Lead",     "Leads",  { 2, 0.01f, 0.30f, 0.9f, 0.30f, 9000.0f, 0.0f, 0.0f, 1, 0.12f } },
+        // FM:        wave  A       D      S     R      cutoff    res   det  oct glide  ratio index decay  fb
+        { "FM E-Piano",     "Keys",   { 5, 0.002f, 1.20f, 0.3f, 0.60f, 12000.0f, 0.0f, 0.0f, 0, 0.06f, 1.0f, 2.2f, 0.6f, 0.0f } },
+        { "FM Bell",        "Keys",   { 5, 0.001f, 2.00f, 0.0f, 1.80f, 16000.0f, 0.0f, 0.0f, 1, 0.06f, 3.5f, 4.0f, 1.2f, 0.0f } },
+        { "FM Growl Bass",  "Bass",   { 5, 0.003f, 0.30f, 0.8f, 0.15f, 4000.0f, 0.2f, 0.0f, -1, 0.06f, 1.0f, 5.0f, 2.0f, 0.4f } },
+        { "FM Pluck",       "Plucks", { 5, 0.001f, 0.35f, 0.0f, 0.30f, 9000.0f, 0.1f, 0.0f, 0, 0.06f, 2.0f, 6.0f, 0.12f, 0.1f } },
+        // wavetable:  wave A       D      S     R      cutoff    res   det  oct glide  (fm x4 unused)              pos   lfo   depth
+        { "Morph Pad",      "Pads",   { 6, 0.80f, 1.00f, 0.9f, 1.50f, 6000.0f, 0.1f, 0.0f, 0, 0.06f, 2.0f, 3.0f, 0.4f, 0.0f, 0.35f, 0.15f, 0.6f } },
+        { "Vowel Lead",     "Leads",  { 6, 0.01f, 0.30f, 0.8f, 0.25f, 9000.0f, 0.2f, 0.0f, 0, 0.06f, 2.0f, 3.0f, 0.4f, 0.0f, 0.72f, 3.0f, 0.25f } },
+        { "Digital Keys",   "Keys",   { 6, 0.002f, 0.60f, 0.2f, 0.40f, 10000.0f, 0.1f, 0.0f, 0, 0.06f, 2.0f, 3.0f, 0.4f, 0.0f, 0.9f, 0.0f, 0.0f } },
     };
     return v;
 }

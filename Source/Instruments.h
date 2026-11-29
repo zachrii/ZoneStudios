@@ -201,7 +201,7 @@ private:
 class SynthInstrument : public Instrument
 {
 public:
-    explicit SynthInstrument (const SynthParams& p) : params (p) {}
+    explicit SynthInstrument (const SynthParams& p) : params (p) { Wavetables::get(); }     // build the tables now, never on the audio thread
     void setParams (const SynthParams& p) { params = p; }
 
     void prepare (double sampleRate) override
@@ -230,6 +230,8 @@ public:
         v->freq = v->targetFreq = 440.0 * std::pow (2.0, (pitch + nextFine * 0.01 + params.octave * 12 - 69) / 12.0); v->glideFrom = -1;
         v->cutMul = (float) std::exp2 ((nextModX - 0.5f) * 8.0f); v->resAdd = nextModY;
         for (int k = 0; k < 7; ++k) v->ph[k] = (double) k / 7.0;
+        if (params.wave >= SynthParams::kFM) { v->ph[0] = v->ph[1] = 0; }       // FM / wavetable start in phase: consistent attack
+        v->t = 0; v->fmPrev = 0;
         v->ic1 = v->ic2 = 0;
         v->adsr.setSampleRate (sr);
         v->adsr.setParameters ({ params.attack, params.decay, params.sustain, params.release });
@@ -285,7 +287,60 @@ private:
         bool active = false, releasing = false; int pitch = 60; float vel = 1, gl = 1, gr = 1; int age = 0;
         float cutMul = 1, resAdd = 0;     // per-step Mod X / Mod Y
         double freq = 440, targetFreq = 440, glideFrom = -1, glideT = 0, ph[7] {}, ic1 = 0, ic2 = 0;
+        double t = 0; float fmPrev = 0;      // seconds since note-on, FM feedback memory
         ADSR adsr;
+    };
+
+    // 8 morphing shapes x 3 band limits (so high notes don't alias), built once
+    struct Wavetables
+    {
+        static constexpr int kSize = 2048, kFrames = 8, kLevels = 3;
+        static constexpr int harmonics[kLevels] = { 128, 32, 8 };
+        std::vector<float> data;          // [level][frame][sample]
+        Wavetables() : data ((size_t) (kLevels * kFrames * kSize))
+        {
+            for (int lv = 0; lv < kLevels; ++lv)
+                for (int fr = 0; fr < kFrames; ++fr)
+                {
+                    float* d = &data[(size_t) ((lv * kFrames + fr) * kSize)];
+                    float peak = 0;
+                    for (int i = 0; i < kSize; ++i)
+                    {
+                        const double x = (double) i / kSize * MathConstants<double>::twoPi;
+                        double s = 0;
+                        for (int h = 1; h <= harmonics[lv]; ++h)
+                        {
+                            double a = 0;
+                            switch (fr)
+                            {
+                                case 0: a = h == 1 ? 1.0 : 0.0; break;                                        // sine
+                                case 1: a = (h % 2) ? ((h / 2) % 2 ? -1.0 : 1.0) / (h * h) : 0.0; break;       // triangle
+                                case 2: a = 1.0 / h; break;                                                    // saw
+                                case 3: a = (h % 2) ? 1.0 / h : 0.0; break;                                    // square
+                                case 4: a = std::sin (MathConstants<double>::pi * h * 0.2) / h; break;           // 20% pulse
+                                case 5: a = std::exp (-std::pow ((h - 6.0) / 2.5, 2.0)) + 0.3 / h; break;      // formant "aah"
+                                case 6: a = std::exp (-std::pow ((h - 14.0) / 4.0, 2.0)) + 0.2 / h; break;     // nasal / brass
+                                default: a = (h % 3 == 0 ? 0.0 : 1.0) / std::sqrt ((double) h); break;           // harsh digital
+                            }
+                            if (a != 0.0) s += a * std::sin (h * x);
+                        }
+                        d[i] = (float) s; peak = jmax (peak, std::abs ((float) s));
+                    }
+                    if (peak > 0) for (int i = 0; i < kSize; ++i) d[i] /= peak;
+                }
+        }
+        float read (double freq, double sr, float pos, double ph) const
+        {
+            int lv = 0; while (lv < kLevels - 1 && freq * harmonics[lv] > sr * 0.45) ++lv;
+            const float fp = jlimit (0.0f, (float) (kFrames - 1) - 0.0001f, pos * (kFrames - 1));
+            const int f0 = (int) fp; const float ff = fp - (float) f0;
+            const double ip = ph * kSize; const int i0 = (int) ip; const float fi = (float) (ip - i0);
+            auto at = [&] (int fr, int i) { return data[(size_t) ((lv * kFrames + fr) * kSize + (i & (kSize - 1)))]; };
+            const float a = at (f0, i0) + (at (f0, i0 + 1) - at (f0, i0)) * fi;
+            const float b = at (f0 + 1, i0) + (at (f0 + 1, i0 + 1) - at (f0 + 1, i0)) * fi;
+            return a + (b - a) * ff;
+        }
+        static const Wavetables& get() { static const Wavetables w; return w; }
     };
 
     static double blep (double t, double dt)
@@ -326,6 +381,24 @@ private:
                     out += saw (v.ph[k], dt * (1.0 + det[k] * params.detune * 0.2)) * (k == 0 ? 1.0 : 0.6);
                 out *= 0.33; break;
             }
+            case SynthParams::kFM:
+            {
+                // 2-operator FM: modulator (with feedback) -> carrier; brightness falls from the index over fmDecay
+                const double idx = params.fmIndex * (0.2 + 0.8 * std::exp (-v.t / jmax (0.005, (double) params.fmDecay)));
+                const double m = std::sin (MathConstants<double>::twoPi * v.ph[1] + params.fmFeedback * 2.5 * v.fmPrev);
+                v.fmPrev = (float) m;
+                out = std::sin (MathConstants<double>::twoPi * v.ph[0] + idx * m);
+                v.ph[0] += dt; if (v.ph[0] >= 1.0) v.ph[0] -= 1.0;
+                v.ph[1] += dt * params.fmRatio; v.ph[1] -= std::floor (v.ph[1]);
+                break;
+            }
+            case SynthParams::kWavetable:
+            {
+                const float pos = jlimit (0.0f, 1.0f, params.wtPos + params.wtLfoDepth * 0.5f * (float) std::sin (MathConstants<double>::twoPi * params.wtLfoRate * v.t));
+                out = Wavetables::get().read (v.freq * bendRatio, sr, pos, v.ph[0]);
+                v.ph[0] += dt; if (v.ph[0] >= 1.0) v.ph[0] -= 1.0;
+                break;
+            }
             default:
             {
                 const double ph = v.ph[0];
@@ -334,6 +407,7 @@ private:
                 break;
             }
         }
+        v.t += 1.0 / sr;
         return (float) out;
     }
 
