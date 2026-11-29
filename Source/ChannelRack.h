@@ -782,7 +782,7 @@ public:
             if (onOpenInstrument) onOpenInstrument (c);
         });
     }
-    std::function<void (int channel)> onOpenInstrument;
+    std::function<void (int channel)> onOpenInstrument, onOpenSampler;
 private:
     void openSettings (int c)
     {
@@ -809,6 +809,7 @@ private:
         auto r = rowRect (c);
         if (st.project.channels[(size_t) c].type == InstType::Sampler)
         {
+            if (onOpenSampler) { onOpenSampler (c); return; }     // the main window shows it as a real (dockable) window
             CallOutBox::launchAsynchronously (std::make_unique<SamplerEditor> (st, c), localAreaToGlobal (Rectangle<int> (114, r.getY(), nameW, r.getHeight())), nullptr);
             return;
         }

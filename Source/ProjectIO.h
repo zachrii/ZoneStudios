@@ -11,6 +11,7 @@ struct ProjectIO
     static bool save (AppState& st, const File& file, bool autosave = false)
     {
         auto& p = st.project;
+        if (st.captureWorkspace) p.workspaceXml = st.captureWorkspace();
         XmlElement root ("ZoneStudiosProject");
         root.setAttribute ("version", 2);
         root.setAttribute ("swing", p.swing);
@@ -109,6 +110,7 @@ struct ProjectIO
         auto* info = root.createNewChildElement ("Info");
         info->setAttribute ("title", p.info.title); info->setAttribute ("author", p.info.author); info->setAttribute ("genre", p.info.genre);
         info->setAttribute ("description", p.info.description); info->setAttribute ("notes", p.info.notes); info->setAttribute ("artwork", p.info.artwork);
+        if (p.workspaceXml.isNotEmpty()) if (auto w = parseXML (p.workspaceXml)) { w->setTagName ("Workspace"); root.addChildElement (w.release()); }
         auto* links = root.createNewChildElement ("MidiLinks");
         for (auto& l : p.midiLinks)
         {
@@ -319,6 +321,8 @@ struct ProjectIO
             if (auto* in = xml->getChildByName ("Info"))
                 p.info = { in->getStringAttribute ("title"), in->getStringAttribute ("author"), in->getStringAttribute ("genre"),
                            in->getStringAttribute ("description"), in->getStringAttribute ("notes"), in->getStringAttribute ("artwork") };
+            p.workspaceXml = {};
+            if (auto* ws = xml->getChildByName ("Workspace")) p.workspaceXml = ws->toString (XmlElement::TextFormat().singleLine().withoutHeader());
             p.midiLinks.clear();
             if (auto* ml = xml->getChildByName ("MidiLinks"))
                 for (auto* e : ml->getChildIterator())

@@ -3,7 +3,7 @@
 #pragma once
 #include "AppState.h"
 #include "Art.h"
-#include "Panels.h"
+#include "Windows.h"
 #include "Browser.h"
 #include "Playlist.h"
 #include "ChannelRack.h"
@@ -333,8 +333,10 @@ struct Workspace : public Component
         else g.drawImageAt (cache.get (getWidth(), getHeight(), 1.0f), 0, 0);
     }
     void setBackground (const String& path) { custom = path.isNotEmpty() ? ImageFileFormat::loadFrom (File (path)) : Image(); repaint(); }
+    void resized() override { wm.layout(); }
     art::BackdropCache cache;
     Image custom;
+    WindowManager wm { *this };
 };
 
 // ------------------------------------------------------------------------------------------------ main component
@@ -376,7 +378,7 @@ public:
         winRack.onClick = [this] { rackPanel.toggleVisible (defaultRect (0)); };
         winPiano.onClick = [this] { pianoPanel.toggleVisible (defaultRect (1)); };
         winMixer.onClick = [this] { mixerPanel.toggleVisible (defaultRect (2)); };
-        winBrowser.onClick = [this] { browser.setVisible (! browser.isVisible()); resized(); };
+        winBrowser.onClick = [this] { browserPanel.toggleVisible (defaultRectForId ("browser")); };
         winPlugins.onClick = [this] { mixer.openScanner(); };
         winLoop.onClick = [this] { loopPanel.toggleVisible (defaultRect (3)); };
         winAssistant.onClick = [this] { assistantPanel.toggleVisible (defaultRect (4)); assistant.focusInput(); };
@@ -402,7 +404,6 @@ public:
         newPatB.onClick = [this] { newPattern(); };
 
         // ---- browser + workspace
-        addAndMakeVisible (browser);
         browser.onOpenProject = [this] (const File& f) { openFile (f); };
         browser.onAddSample = [this] (const File& f) { st.useSound (f); st.addChannel (AppState::makeSampler (f)); rackPanel.showAt (defaultRect (0)); };
         browser.onTemplate = [this] (const String& n) { newFromTemplate (n); };
@@ -422,6 +423,7 @@ public:
         rack.onOpenPianoRoll = [this] (int c) { st.selectChannel (c); piano.scrollToNotes(); pianoPanel.showAt (defaultRect (1)); };
         rack.onAutomate = automate;
         rack.onOpenInstrument = [this] (int c) { mixer.openInstrumentEditor (c); };
+        rack.onOpenSampler = [this] (int c) { openSamplerWindow (c); };
         mixer.loadFLPreset = [] (AudioPluginInstance& pl, const File& f, String& err) { return fl::loadPluginPreset (pl, f, err); };
         mixer.onLoadFLInsertPreset = [this] (int t) 
         {
@@ -430,7 +432,21 @@ public:
         };
         mixer.onAutomate = automate;
         rack.setComponentID ("channelRack"); piano.setComponentID ("pianoRoll");
-        for (auto* p : { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel, &padsPanel }) workspace.addChildComponent (p);
+        // ---- windows: every panel is registered with the window manager (dock, tab, snap, minimise, presets...)
+        {
+            auto& wm = workspace.wm;
+            const std::pair<FloatingPanel*, const char*> reg[] = { { &browserPanel, "browser" }, { &rackPanel, "rack" }, { &pianoPanel, "piano" }, { &mixerPanel, "mixer" },
+                { &loopPanel, "loop" }, { &assistantPanel, "assistant" }, { &keysPanel, "keys" }, { &editPanel, "edit" }, { &livePanel, "live" }, { &padsPanel, "pads" }, { &samplerPanel, "sampler" } };
+            for (auto& r : reg) wm.add (*r.first, r.second);
+            wm.centre = &playlist;
+            wm.defaultRectFor = [this] (const String& id) { return defaultRectForId (id); };
+            wm.onChanged = [this] { menuItemsChanged(); winBrowser.repaint(); };
+            wm.notify = [this] (const String& m) { if (st.notify) st.notify (m); };
+            browserPanel.setContent (&browser);
+            wm.dock (browserPanel, DockSide::Left);
+            wm.setDockSize (DockSide::Left, 240);
+            samplerPanel.onClose = [this] { MessageManager::callAsync ([sp = Component::SafePointer<MainComponent> (this)] { if (sp != nullptr && ! sp->samplerPanel.isOpen()) { sp->samplerPanel.setContent (nullptr); sp->samplerEditor.reset(); } }); };
+        }
         padsPanel.setContent (&pads);
         livePanel.setContent (&collabPanel);
         keysPanel.setContent (&keyboard);
@@ -455,6 +471,8 @@ public:
         start.onLiveSession = [this] { start.setVisible (false); livePanel.showAt (defaultRect (7)); };
         browser.onPresetFile = [this] (const File& f) { openPresetFile (f); };
         st.notify = [this] (const String& m) { hint = m; hintTime = Time::getMillisecondCounter(); repaint (hintArea()); };
+        st.captureWorkspace = [this] { return workspace.wm.toXml()->toString (XmlElement::TextFormat().singleLine().withoutHeader()); };
+        WindowMotion::enabled = st.windowAnimations;
         Desktop::getInstance().addGlobalMouseListener (this);
 
         // ---- audio
@@ -580,15 +598,13 @@ public:
         hintX = row2.getX() + 10;
 
         r.removeFromBottom (botH);
-        if (browser.isVisible()) browser.setBounds (r.removeFromLeft (230));
         workspace.setBounds (r);
-        playlist.setBounds (workspace.getLocalBounds().reduced (4));
         tutorial.setBounds (getLocalBounds());
         start.setBounds (getLocalBounds());
     }
 
     // ------------------------------------------------------------ MenuBarModel
-    StringArray getMenuBarNames() override { return { "FILE", "EDIT", "ADD", "PATTERNS", "VIEW", "OPTIONS", "TOOLS", "HELP" }; }
+    StringArray getMenuBarNames() override { return { "FILE", "EDIT", "ADD", "PATTERNS", "VIEW", "WINDOW", "OPTIONS", "TOOLS", "HELP" }; }
     PopupMenu getMenuForIndex (int, const String& name) override
     {
         PopupMenu m;
@@ -657,11 +673,54 @@ public:
         else if (name == "VIEW")
         {
             item (30, "Playlist", "F5"); item (31, "Channel Rack", "F6"); item (32, "Piano Roll", "F7"); item (33, "Mixer", "F9");
-            item (34, "Browser", "Alt+F8", true, browser.isVisible()); item (35, "Loop Starter"); item (36, "Zone Assistant");
+            item (34, "Browser", "Alt+F8", true, browserPanel.isOpen()); item (35, "Loop Starter"); item (36, "Zone Assistant");
             item (38, "Piano keyboard (play with mouse or computer keys)", "F3");
             item (29, "Drum pads (play and record drums)", "F2");
             item (39, "Live Session (make music together online)", {}, true, collab.inSession());
             m.addSeparator(); item (37, "Reset window layout");
+        }
+        else if (name == "WINDOW")
+        {
+            auto& wm = workspace.wm;
+            for (int i = 0; i < (int) wm.all().size(); ++i)
+            {
+                auto* p = wm.all()[(size_t) i];
+                String state = p->isPoppedOut() ? "   (own window)" : p->isMinimised() ? "   (minimised)" : p->isDocked() ? "   (docked " + dockName (p->getDock()) + ")" : String();
+                item (1700 + i, p->title + (p->isOpen() ? state : String()), {}, true, p->isOpen());
+            }
+            m.addSeparator();
+            item (1730, "Next window", "Cmd+`"); item (1731, "Previous window", "Shift+Cmd+`");
+            auto* f = frontPanel();
+            m.addSeparator();
+            m.addSectionHeader (f != nullptr ? "Front window: " + f->title : "Front window");
+            item (1732, "Minimise", {}, f != nullptr); item (1733, f != nullptr && f->isMaximised() ? "Restore size" : "Maximise", {}, f != nullptr);
+            item (1735, "Always on top", {}, f != nullptr && ! f->isDocked(), f != nullptr && f->isPinned());
+            PopupMenu d;
+            d.addItem (1740, "Float", f != nullptr, f != nullptr && ! f->isDocked());
+            for (int s = 1; s <= 4; ++s) d.addItem (1740 + s, "Dock " + dockName ((DockSide) s), f != nullptr, f != nullptr && (int) f->getDock() == s);
+            m.addSubMenu ("Dock", d, f != nullptr);
+            item (1736, f != nullptr && f->isPoppedOut() ? "Put back in the main window" : "Pop out to its own window (move it to another screen)", {}, f != nullptr && Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr);
+            item (1734, "Close", {}, f != nullptr);
+            item (1745, "Restore all minimised windows", {}, wm.trayShowing());
+            m.addSeparator();
+            PopupMenu w;
+            const auto built = WindowManager::builtInPresets();
+            for (int i = 0; i < built.size(); ++i) { PopupMenu::Item it (built[i]); it.itemID = 1500 + i; it.isTicked = currentWorkspace == built[i]; w.addItem (it); }
+            const auto customs = customWorkspaceNames();
+            if (! customs.isEmpty()) { w.addSeparator(); for (int i = 0; i < customs.size() && i < 20; ++i) w.addItem (1520 + i, customs[i], true, currentWorkspace == customs[i]); }
+            w.addSeparator();
+            w.addItem (1550, "Save current layout as a workspace...");
+            w.addItem (1551, "Import a workspace file...");
+            if (! customs.isEmpty())
+            {
+                PopupMenu rn, du, de, ex;
+                for (int i = 0; i < customs.size() && i < 20; ++i) { rn.addItem (1560 + i, customs[i]); du.addItem (1580 + i, customs[i]); de.addItem (1600 + i, customs[i]); ex.addItem (1620 + i, customs[i]); }
+                w.addSubMenu ("Rename", rn); w.addSubMenu ("Duplicate", du); w.addSubMenu ("Export", ex); w.addSubMenu ("Delete", de);
+            }
+            m.addSubMenu ("Workspace", w);
+            m.addSeparator();
+            item (1750, "Window animations", {}, ! st.reduceMotion, st.windowAnimations && ! st.reduceMotion);
+            item (1752, "Open projects with their own window layout", {}, true, st.projectLayouts);
         }
         else if (name == "OPTIONS")
         {
@@ -686,7 +745,8 @@ public:
             for (int i = 1; i <= 3; ++i) lay.addItem (1410 + i, "Load layout " + String (i), st.layouts->getChildByName ("L" + String (i)) != nullptr);
             m.addSubMenu ("Window layouts", lay);
             item (46, "Record MIDI keyboard notes", {}, true, st.engine.midiRecord);
-            item (57, "Smooth scrolling and zooming", {}, true, st.smoothScroll);
+            item (57, "Smooth scrolling and zooming", {}, ! st.reduceMotion, st.smoothScroll && ! st.reduceMotion);
+            item (1751, "Reduce motion (no animations)", {}, true, st.reduceMotion);
             m.addSeparator();
             item (47, "Plugin manager (scan plugins)..."); item (48, "Find ZoneTune");
             PopupMenu links;
@@ -719,6 +779,14 @@ public:
         else if (id >= 300 && id < 300 + (int) DrumKind::NumKinds) { st.addChannel (AppState::makeDrum ((DrumKind) (id - 300))); rackPanel.showAt (defaultRect (0)); }
         else if (id >= 320 && id < 320 + (int) synthPresets().size()) { st.addChannel (AppState::makeSynth (id - 320)); rackPanel.showAt (defaultRect (0)); }
         else if (id >= 400 && id < 600) { st.engine.currentPattern = id - 400; st.sendChangeMessage(); }
+        else if (id >= 1500 && id < 1700) workspaceAction (id);
+        else if (id >= 1700 && id < 1720 && isPositiveAndBelow (id - 1700, (int) workspace.wm.all().size()))
+        {
+            auto* p = workspace.wm.all()[(size_t) (id - 1700)];
+            if (p == &samplerPanel && samplerEditor == nullptr) { if (st.notify) st.notify ("Click a sample channel's name in the Channel Rack to open its Sampler."); return; }
+            p->toggleVisible (defaultRectForId (p->id));
+        }
+        else if (id >= 1740 && id <= 1744) { if (auto* f = frontPanel()) { if (id == 1740) workspace.wm.floatPanel (*f, f->floatingBounds().isEmpty() ? defaultRectForId (f->id) : f->floatingBounds()); else workspace.wm.dock (*f, (DockSide) (id - 1740)); } }
         else if (id >= 600 && id < 700) startLesson (id - 600);
         else if (id >= 800 && id <= 802) { st.countInBars = id - 800; st.saveSettings(); }
         else if (id >= 810 && id <= 960) { st.metroVol = (id - 810) / 100.0f; st.engine.metroVolume = st.metroVol; st.saveSettings(); }
@@ -787,10 +855,10 @@ public:
             case 31: rackPanel.showAt (defaultRect (0)); break;
             case 32: pianoPanel.showAt (defaultRect (1)); break;
             case 33: mixerPanel.showAt (defaultRect (2)); break;
-            case 34: browser.setVisible (! browser.isVisible()); resized(); break;
+            case 34: browserPanel.toggleVisible (defaultRectForId ("browser")); break;
             case 35: loopPanel.showAt (defaultRect (3)); break;
             case 36: assistantPanel.showAt (defaultRect (4)); assistant.focusInput(); break;
-            case 37: { int i = 0; for (auto* p : { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel }) p->setBounds (defaultRect (i++)); break; }
+            case 37: workspace.wm.applyPreset ("Production"); if (st.notify) st.notify ("Window layout reset (Production workspace)."); break;
             case 38: keysPanel.showAt (defaultRect (5)); keyboard.focusKeys(); break;
             case 29: padsPanel.showAt (defaultRect (8)); pads.grabKeyboardFocus(); break;
             case 39: livePanel.showAt (defaultRect (7)); break;
@@ -802,7 +870,18 @@ public:
             case 44: st.engine.metronome = ! st.engine.metronome; break;
             case 45: st.engine.monitorInput = ! st.engine.monitorInput; break;
             case 46: st.engine.midiRecord = ! st.engine.midiRecord; break;
-            case 57: st.smoothScroll = ! st.smoothScroll; Glide::enabled = st.smoothScroll; st.saveSettings(); break;
+            case 57: st.smoothScroll = ! st.smoothScroll; Glide::enabled = st.smoothScroll && ! st.reduceMotion; st.saveSettings(); break;
+            case 1730: workspace.wm.cycle (1); break;
+            case 1731: workspace.wm.cycle (-1); break;
+            case 1732: if (auto* f = frontPanel()) f->minimise(); break;
+            case 1733: if (auto* f = frontPanel()) f->toggleMaximise(); break;
+            case 1734: if (auto* f = frontPanel()) f->requestClose(); break;
+            case 1735: if (auto* f = frontPanel()) f->setPinned (! f->isPinned()); break;
+            case 1736: if (auto* f = frontPanel()) { if (f->isPoppedOut()) f->popIn(); else f->popOut(); } break;
+            case 1745: for (auto* p : workspace.wm.all()) if (p->isMinimised()) p->restore(); break;
+            case 1750: st.windowAnimations = ! st.windowAnimations; WindowMotion::enabled = st.windowAnimations; st.saveSettings(); break;
+            case 1751: st.reduceMotion = ! st.reduceMotion; tok::reducedMotion = st.reduceMotion; Glide::enabled = st.smoothScroll && ! st.reduceMotion; st.saveSettings(); break;
+            case 1752: st.projectLayouts = ! st.projectLayouts; st.saveSettings(); break;
             case 47: mixer.openScanner(); break;
             case 48: mixer.findZoneTune ([this] { if (st.notify) st.notify ("ZoneTune found - it's in every mixer slot menu now."); }); break;
             case 50: saveLogger(); break;
@@ -860,13 +939,15 @@ public:
             case 50: return KeyPress ('l', cmd, 0);
             case 52: return KeyPress ('k', cmd, 0);
             case 62: return KeyPress ('/', cmd, 0);
+            case 1730: return KeyPress ('`', cmd, 0);
+            case 1731: return KeyPress ('`', cmd | shift, 0);
             default: return {};
         }
     }
     // menu items whose meaning changes (recent files, patterns, MIDI links...) can be searched but not given a key
     static bool bindableMenuId (int id)
     {
-        return ! ((id >= 120 && id < 220) || (id >= 400 && id < 600) || (id >= 700 && id < 800) || id >= 10000);
+        return ! ((id >= 120 && id < 220) || (id >= 400 && id < 600) || (id >= 700 && id < 800) || (id >= 1520 && id < 1700) || id >= 10000);
     }
     struct Action { String id, name, path; KeyPress key; std::function<void()> run; };
     std::vector<Action> actions()
@@ -966,7 +1047,24 @@ private:
             default: return { w.getRight() - 560, w.getBottom() - 440, 540, 420 };
         }
     }
+    Rectangle<int> defaultRectForId (const String& id) const
+    {
+        static const StringArray ids { "rack", "piano", "mixer", "loop", "assistant", "keys", "edit", "live", "pads" };
+        const int i = ids.indexOf (id);
+        if (i >= 0 && i != 4) return defaultRect (i);
+        auto w = workspace.getLocalBounds();
+        if (id == "browser") return { w.getX() + 10, w.getY() + 10, 260, jmax (300, w.getHeight() - 20) };
+        if (id == "sampler") return { w.getX() + 90, w.getY() + 50, jmin (920, w.getWidth() - 120), jmin (660, w.getHeight() - 80) };
+        return defaultRect (4);
+    }
     void playlistFront() {}
+    // the window the window commands act on: the last one clicked / switched to, else the top floating one
+    FloatingPanel* frontPanel() const
+    {
+        auto* c = workspace.wm.current;
+        if (c != nullptr && c->isOpen()) return c;
+        return workspace.wm.frontmost();
+    }
 
     void refreshTop()
     {
@@ -1217,32 +1315,126 @@ private:
     static void repaintAll (Component* c) { c->repaint(); for (auto* ch : c->getChildren()) repaintAll (ch); }
 
     // ------------------------------------------------------------ layouts
-    std::vector<FloatingPanel*> allPanels() { return { &rackPanel, &pianoPanel, &mixerPanel, &loopPanel, &assistantPanel, &keysPanel, &editPanel, &livePanel, &padsPanel }; }
+    std::vector<FloatingPanel*> allPanels() { return workspace.wm.all(); }
     void saveLayout (const String& name)
     {
-        auto x = std::make_unique<XmlElement> (name);
-        x->setAttribute ("browser", browser.isVisible());
-        for (auto* p : allPanels())
-        {
-            auto* e = x->createNewChildElement ("P");
-            e->setAttribute ("name", p->title); e->setAttribute ("bounds", p->getBounds().toString()); e->setAttribute ("visible", p->isVisible());
-        }
+        auto x = workspace.wm.toXml (name);
         if (auto* old = st.layouts->getChildByName (name)) st.layouts->removeChildElement (old, true);
         st.layouts->addChildElement (x.release());
         st.saveSettings();
     }
     void loadLayout (const String& name, bool showVisible)
     {
-        auto* x = st.layouts->getChildByName (name);
-        if (x == nullptr) return;
-        browser.setVisible (x->getBoolAttribute ("browser", true)); resized();
-        for (auto* e : x->getChildIterator())
-            for (auto* p : allPanels())
-                if (p->title == e->getStringAttribute ("name"))
-                {
-                    auto r = Rectangle<int>::fromString (e->getStringAttribute ("bounds"));
-                    if (r.getWidth() > 50 && r.getHeight() > 30) p->place (r.constrainedWithin (workspace.getLocalBounds()), showVisible && e->getBoolAttribute ("visible"));
-                }
+        if (auto* x = st.layouts->getChildByName (name)) applyLayoutXml (*x, showVisible);
+    }
+    void applyLayoutXml (const XmlElement& x, bool showVisible)
+    {
+        workspace.wm.fromXml (x, showVisible);
+        // layouts saved by 2.x had the browser as a fixed column
+        if (x.hasAttribute ("browser") && x.getChildByName ("Dock") == nullptr)
+        {
+            workspace.wm.dock (browserPanel, DockSide::Left);
+            if (! x.getBoolAttribute ("browser", true)) browserPanel.closeNow();
+        }
+    }
+
+    // ------------------------------------------------------------ workspaces (window layout presets)
+    XmlElement* customWorkspaces()
+    {
+        auto* w = st.layouts->getChildByName ("Workspaces");
+        if (w == nullptr) w = st.layouts->createNewChildElement ("Workspaces");
+        return w;
+    }
+    StringArray customWorkspaceNames() { StringArray n; for (auto* e : customWorkspaces()->getChildIterator()) n.add (e->getStringAttribute ("name")); return n; }
+    XmlElement* customWorkspace (const String& n) { for (auto* e : customWorkspaces()->getChildIterator()) if (e->getStringAttribute ("name") == n) return e; return nullptr; }
+    void applyWorkspace (const String& n)
+    {
+        if (workspace.wm.applyPreset (n)) { currentWorkspace = n; if (st.notify) st.notify ("Workspace: " + n + " - " + WindowManager::presetBlurb (n)); return; }
+        if (auto* e = customWorkspace (n)) { applyLayoutXml (*e, true); currentWorkspace = n; if (st.notify) st.notify ("Workspace: " + n); }
+    }
+    void saveCustomWorkspace (const String& n)
+    {
+        auto x = workspace.wm.toXml ("W"); x->setAttribute ("name", n);
+        if (auto* old = customWorkspace (n)) customWorkspaces()->removeChildElement (old, true);
+        customWorkspaces()->addChildElement (x.release());
+        currentWorkspace = n; st.saveSettings(); menuItemsChanged();
+    }
+    void askWorkspaceName (const String& title, const String& start, std::function<void (const String&)> done)
+    {
+        auto* aw = new AlertWindow (title, "Give this workspace a name.", MessageBoxIconType::NoIcon);
+        aw->addTextEditor ("n", start, "Name"); aw->addButton ("OK", 1, KeyPress (KeyPress::returnKey)); aw->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        aw->enterModalState (true, ModalCallbackFunction::create ([this, aw, done] (int r)
+        {
+            const auto n = aw->getTextEditorContents ("n").trim(); delete aw;
+            if (r != 1 || n.isEmpty()) return;
+            if (WindowManager::builtInPresets().contains (n, true)) { if (st.notify) st.notify ("\"" + n + "\" is a built-in workspace - pick another name."); return; }
+            done (n);
+        }), false);
+    }
+    void workspaceAction (int id)
+    {
+        const auto customs = customWorkspaceNames();
+        const auto built = WindowManager::builtInPresets();
+        if (id >= 1500 && id < 1500 + built.size()) { applyWorkspace (built[id - 1500]); return; }
+        if (id >= 1520 && id < 1520 + customs.size()) { applyWorkspace (customs[id - 1520]); return; }
+        if (id == 1550) { askWorkspaceName ("Save workspace", currentWorkspace.isNotEmpty() && ! built.contains (currentWorkspace) ? currentWorkspace : "My workspace", [this] (const String& n) { saveCustomWorkspace (n); if (st.notify) st.notify ("Workspace \"" + n + "\" saved."); }); return; }
+        if (id >= 1560 && id < 1560 + customs.size())   // rename
+        {
+            const auto old = customs[id - 1560];
+            askWorkspaceName ("Rename workspace", old, [this, old] (const String& n) { if (auto* e = customWorkspace (old)) { e->setAttribute ("name", n); if (currentWorkspace == old) currentWorkspace = n; st.saveSettings(); menuItemsChanged(); } });
+            return;
+        }
+        if (id >= 1580 && id < 1580 + customs.size())   // duplicate
+        {
+            const auto old = customs[id - 1580];
+            askWorkspaceName ("Duplicate workspace", old + " copy", [this, old] (const String& n) { if (auto* e = customWorkspace (old)) { auto* c = new XmlElement (*e); c->setAttribute ("name", n); customWorkspaces()->addChildElement (c); st.saveSettings(); menuItemsChanged(); } });
+            return;
+        }
+        if (id >= 1600 && id < 1600 + customs.size())   // delete
+        {
+            const auto n = customs[id - 1600];
+            AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, "Delete workspace?", "Delete the workspace \"" + n + "\"? Your windows stay as they are now.", "Delete", "Cancel", nullptr,
+                ModalCallbackFunction::create ([this, n] (int r) { if (r == 1) if (auto* e = customWorkspace (n)) { customWorkspaces()->removeChildElement (e, true); st.saveSettings(); menuItemsChanged(); } }));
+            return;
+        }
+        if (id >= 1620 && id < 1620 + customs.size())   // export
+        {
+            const auto n = customs[id - 1620];
+            chooser = std::make_unique<FileChooser> ("Export workspace", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile (File::createLegalFileName (n) + ".zsworkspace"), "*.zsworkspace");
+            chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [this, n] (const FileChooser& fc)
+            { auto f = fc.getResult(); if (f == File()) return; if (auto* e = customWorkspace (n)) { f = f.withFileExtension ("zsworkspace"); e->writeTo (f); if (st.notify) st.notify ("Exported to " + f.getFileName()); } });
+            return;
+        }
+        if (id == 1551)   // import
+        {
+            chooser = std::make_unique<FileChooser> ("Import a workspace", File::getSpecialLocation (File::userDocumentsDirectory), "*.zsworkspace");
+            chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc) { importWorkspace (fc.getResult()); });
+        }
+    }
+    bool importWorkspace (const File& f)
+    {
+        auto x = parseXML (f);
+        if (x == nullptr || ! (x->hasTagName ("W") || x->hasTagName ("Workspace"))) { if (st.notify && f != File()) st.notify ("That isn't a Zone Studios workspace file."); return false; }
+        String n = x->getStringAttribute ("name", f.getFileNameWithoutExtension());
+        while (customWorkspace (n) != nullptr || WindowManager::builtInPresets().contains (n, true)) n << " 2";
+        auto* c = new XmlElement (*x); c->setTagName ("W"); c->setAttribute ("name", n);
+        customWorkspaces()->addChildElement (c); st.saveSettings(); menuItemsChanged();
+        applyWorkspace (n);
+        return true;
+    }
+    String currentWorkspace;
+
+    // ------------------------------------------------------------ the Sampler as a real window
+    void openSamplerWindow (int c)
+    {
+        if (! isPositiveAndBelow (c, (int) st.project.channels.size())) return;
+        samplerPanel.setContent (nullptr);
+        samplerEditor = std::make_unique<SamplerEditor> (st, c);
+        samplerEditor->onChannelGone = [sp = Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) { sp->samplerPanel.closeNow(); sp->samplerPanel.setContent (nullptr); sp->samplerEditor.reset(); } };
+        samplerPanel.setContent (samplerEditor.get());
+        samplerPanel.title = "Sampler"; samplerPanel.subtitle = st.project.channels[(size_t) c].name;
+        samplerPanel.showAt (defaultRectForId ("sampler"));
+        samplerPanel.repaint();
     }
 
     // ------------------------------------------------------------ project info / packaging
@@ -1549,6 +1741,8 @@ private:
         st.engine.position = 0; st.engine.songMode = true;
         refreshTop();
         loadInstruments();
+        if (st.projectLayouts && st.project.workspaceXml.isNotEmpty())
+            if (auto w = parseXML (st.project.workspaceXml)) applyLayoutXml (*w, true);
     }
     void loadInstruments()
     {
@@ -1741,6 +1935,8 @@ private:
     ZoneAssistant assistant;
     KeyboardPanel keyboard;
     AudioEditor editor;
+    std::unique_ptr<SamplerEditor> samplerEditor;
+    FloatingPanel browserPanel { "Browser", art::Browser }, samplerPanel { "Sampler", art::Wave };
     FloatingPanel rackPanel { "Channel Rack", art::ChannelRack }, pianoPanel { "Piano Roll", art::PianoRoll }, mixerPanel { "Mixer", art::Mixer },
                   loopPanel { "Loop Starter", art::LoopStarter }, assistantPanel { "Zone Assistant", art::Assistant }, keysPanel { "Keyboard", art::PianoRoll }, editPanel { "Zone Edit - audio editor", art::Wave },
                   livePanel { "Live Session", art::People }, padsPanel { "Drum Pads", art::ChannelRack };

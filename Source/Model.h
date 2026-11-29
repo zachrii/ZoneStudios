@@ -522,6 +522,7 @@ struct Project
     struct Marker { double pos; String name; };
     std::vector<Marker> markers;       // song sections on the Playlist ruler
     struct Info { String title, author, genre, description, notes, artwork; } info;
+    String workspaceXml;           // the window layout this project was saved with (Zone Studios 3)
     bool anyTrackSolo() const { for (auto& t : tracks) if (t.solo) return true; return false; }
     bool trackPlays (int t) const { const auto& tr = tracks[(size_t) jlimit (0, kNumPlaylistTracks - 1, t)]; return ! tr.mute && (! anyTrackSolo() || tr.solo); }
 

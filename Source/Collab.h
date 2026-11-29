@@ -5,7 +5,7 @@
 #pragma once
 #include "AppState.h"
 #include "CollabNet.h"
-#include "Panels.h"
+#include "Windows.h"
 #include <set>
 #include <thread>
 

@@ -315,6 +315,7 @@ public:
 class SamplerEditor : public Component, public FileDragAndDropTarget, private Timer
 {
 public:
+    std::function<void()> onChannelGone;      // the channel was deleted (the window closes itself)
     SamplerEditor (AppState& s, int ch) : st (s), channel (ch)
     {
         addAndMakeVisible (title);
@@ -653,6 +654,7 @@ private:
         if (! isPositiveAndBelow (channel, (int) st.project.channels.size()) || chan().type != InstType::Sampler)
         {
             if (auto* cb = findParentComponentOfClass<CallOutBox>()) cb->dismiss();
+            else if (onChannelGone) { stopTimer(); MessageManager::callAsync (onChannelGone); }
             return;
         }
         if (chan().samplePath != shownPath) loadSampleForDisplay();
