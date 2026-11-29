@@ -290,12 +290,80 @@ struct Channel
     String missingPlugin;
 };
 
+// a controller drawn over time inside a pattern (Piano Roll event lanes): mod wheel, pitch bend, expression, plugin parameter
+struct CCLane
+{
+    enum Kind { ModWheel = 0, PitchBend, Expression, PluginParam, NumKinds };
+    int channel = 0, kind = ModWheel, param = 0;
+    std::vector<std::pair<double, float>> points;      // (step, value 0..1), sorted by step; pitch bend 0.5 = centre
+
+    float valueAt (double pos) const
+    {
+        if (points.empty()) return neutral();
+        if (pos <= points.front().first) return points.front().second;
+        for (size_t i = 1; i < points.size(); ++i)
+            if (pos < points[i].first)
+            {
+                const auto& a = points[i - 1]; const auto& b = points[i];
+                return a.second + (b.second - a.second) * (float) ((pos - a.first) / jmax (1e-9, b.first - a.first));
+            }
+        return points.back().second;
+    }
+    float neutral() const { return kind == PitchBend ? 0.5f : (kind == Expression ? 1.0f : (kind == ModWheel ? 0.0f : 0.5f)); }
+    bool same (int c, int k, int p) const { return channel == c && kind == k && (k != PluginParam || param == p); }
+    // set a value at a step, replacing points within +-half a resolution
+    void setAt (double pos, float v, double res = 0.25)
+    {
+        points.erase (std::remove_if (points.begin(), points.end(), [&] (const std::pair<double, float>& p) { return std::abs (p.first - pos) < res * 0.5; }), points.end());
+        points.insert (std::lower_bound (points.begin(), points.end(), std::make_pair (pos, -1.0f)), { pos, jlimit (0.0f, 1.0f, v) });
+    }
+    void eraseRange (double a, double b) { points.erase (std::remove_if (points.begin(), points.end(), [&] (const std::pair<double, float>& p) { return p.first >= a && p.first <= b; }), points.end()); }
+    bool operator== (const CCLane& o) const { return channel == o.channel && kind == o.kind && param == o.param && points == o.points; }
+
+    // compact text, stored as an attribute so older versions simply ignore it
+    static String encode (const std::vector<CCLane>& ls)
+    {
+        StringArray parts;
+        for (auto& l : ls)
+        {
+            if (l.points.empty()) continue;
+            String s; s << l.channel << "," << l.kind << "," << l.param << ":";
+            for (auto& p : l.points) s << String (p.first, 4) << "/" << String (p.second, 4) << " ";
+            parts.add (s.trimEnd());
+        }
+        return parts.joinIntoString ("|");
+    }
+    static std::vector<CCLane> decode (const String& text)
+    {
+        std::vector<CCLane> out;
+        for (auto& part : StringArray::fromTokens (text, "|", {}))
+        {
+            const auto head = StringArray::fromTokens (part.upToFirstOccurrenceOf (":", false, false), ",", {});
+            if (head.size() < 3) continue;
+            CCLane l; l.channel = head[0].getIntValue(); l.kind = jlimit (0, NumKinds - 1, head[1].getIntValue()); l.param = head[2].getIntValue();
+            for (auto& pt : StringArray::fromTokens (part.fromFirstOccurrenceOf (":", false, false), " ", {}))
+                if (pt.contains ("/")) l.points.push_back ({ pt.upToFirstOccurrenceOf ("/", false, false).getDoubleValue(), jlimit (0.0f, 1.0f, pt.fromFirstOccurrenceOf ("/", false, false).getFloatValue()) });
+            std::sort (l.points.begin(), l.points.end());
+            if (! l.points.empty()) out.push_back (l);
+        }
+        return out;
+    }
+};
+
 struct Pattern
 {
     String name = "Pattern 1";
     int lengthSteps = kStepsPerBar;
     Colour colour { 0xffb3122b };
     std::vector<std::vector<Note>> notes;   // [channel] -> notes
+    std::vector<CCLane> lanes;              // controller lanes drawn in the Piano Roll
+    CCLane* lane (int channel, int kind, int param, bool create)
+    {
+        for (auto& l : lanes) if (l.same (channel, kind, param)) return &l;
+        if (! create) return nullptr;
+        CCLane l; l.channel = channel; l.kind = kind; l.param = param; lanes.push_back (l);
+        return &lanes.back();
+    }
 
     std::vector<Note>& forChannel (int c)
     {

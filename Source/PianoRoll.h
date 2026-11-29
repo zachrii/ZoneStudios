@@ -97,6 +97,22 @@ public:
         addAndMakeVisible (quantB); quantB.setButtonText ("QUANTIZE");
         setHelp (quantB, "Snap selected notes (or all) to the grid (Cmd+Q)");
         quantB.onClick = [this] { quantize(); };
+        addAndMakeVisible (laneBox);
+        laneBox.onChange = [this] { laneMode = jmax (0, laneBox.getSelectedId() - 1); laneHover = -1; repaint(); };
+        setHelp (laneBox, "What the bottom lane edits: a value per note (velocity, pan, fine pitch...) or a controller you draw over time (mod wheel, pitch bend, expression, plugin knobs). Lanes marked * have drawing in them.");
+        addAndMakeVisible (laneClearB); laneClearB.setButtonText ("CLEAR");
+        setHelp (laneClearB, "Reset this lane: per-note values go back to default, a drawn controller is removed");
+        laneClearB.onClick = [this]
+        {
+            st.checkpoint();
+            const int ch = st.selectedChannel;
+            st.edit ([&] (Project&)
+            {
+                if (laneIsCC()) { auto& ls = st.currentPattern().lanes; ls.erase (std::remove_if (ls.begin(), ls.end(), [&] (const CCLane& l) { return l.same (ch, laneKind(), laneParam()); }), ls.end()); }
+                else for (auto& n : notes()) setNoteLaneValue (n, laneMode, 0, true);
+            });
+            rebuildLaneBox(); repaint();
+        };
         updateTools();
         setWantsKeyboardFocus (true);
         st.addChangeListener (this);
@@ -239,24 +255,132 @@ public:
         g.restoreState();
     }
 
+    // ------------------------------------------------------------ event lane (velocity, pan, fine pitch... and controller lanes)
+    // laneMode < 100: a value per note.  100 mod wheel, 101 pitch bend, 102 expression, 200+i plugin parameter i (drawn over time)
+    bool laneIsCC() const { return laneMode >= 100; }
+    int laneKind() const { return laneMode >= 200 ? (int) CCLane::PluginParam : laneMode - 100; }
+    int laneParam() const { return laneMode >= 200 ? laneMode - 200 : 0; }
+    static float noteLaneValue (const Note& n, int mode)
+    {
+        switch (mode)
+        {
+            case 1: return (n.pan + 1) * 0.5f;
+            case 2: return jlimit (0.0f, 1.0f, (n.fine + 100.0f) / 200.0f);
+            case 3: return n.modX;
+            case 4: return n.modY;
+            case 5: return n.probability;
+            default: return n.velocity;
+        }
+    }
+    static void setNoteLaneValue (Note& n, int mode, float v, bool reset)
+    {
+        switch (mode)
+        {
+            case 1: n.pan = reset ? 0.0f : v * 2 - 1; break;
+            case 2: n.fine = reset ? 0.0f : std::round (v * 200.0f - 100.0f); break;
+            case 3: n.modX = reset ? 0.5f : v; break;
+            case 4: n.modY = reset ? 0.0f : v; break;
+            case 5: n.probability = reset ? 1.0f : jmax (0.05f, std::round (v * 20) / 20.0f); break;
+            default: n.velocity = reset ? 0.8f : jmax (0.05f, v); break;
+        }
+    }
+    String laneValueText (float v) const
+    {
+        switch (laneMode)
+        {
+            case 1: return std::abs (v - 0.5f) < 0.01f ? String ("C") : (v < 0.5f ? String (roundToInt ((0.5f - v) * 200)) + "% L" : String (roundToInt ((v - 0.5f) * 200)) + "% R");
+            case 2: return String (roundToInt (v * 200 - 100)) + " ct";
+            case 101: return String ((v - 0.5f) * 4.0f, 2) + " st";
+            default: return String (roundToInt (v * 100)) + "%";
+        }
+    }
+    void rebuildLaneBox()
+    {
+        const int keep = laneMode;
+        laneBox.clear (dontSendNotification);
+        laneBox.addSectionHeading ("Per note");
+        laneBox.addItem ("Velocity", 1); laneBox.addItem ("Pan", 2); laneBox.addItem ("Fine pitch", 3);
+        const bool smp = isPositiveAndBelow (st.selectedChannel, (int) st.project.channels.size()) && st.project.channels[(size_t) st.selectedChannel].type != InstType::Plugin;
+        if (smp) { laneBox.addItem ("Mod X (cutoff)", 4); laneBox.addItem ("Mod Y (resonance)", 5); }
+        laneBox.addItem ("Probability", 6);
+        laneBox.addSectionHeading ("Controllers (draw over time)");
+        const auto type = isPositiveAndBelow (st.selectedChannel, (int) st.project.channels.size()) ? st.project.channels[(size_t) st.selectedChannel].type : InstType::Drum;
+        if (type != InstType::Drum) { laneBox.addItem ("Mod wheel", 101); laneBox.addItem ("Pitch bend", 102); }
+        laneBox.addItem ("Expression (volume)", 103);
+        if (type == InstType::Plugin)
+            if (auto* pl = st.project.channels[(size_t) st.selectedChannel].plugin.get())
+            {
+                auto params = pl->getParameters();
+                for (int i = 0; i < jmin (400, params.size()); ++i) laneBox.addItem ("Plugin: " + params[i]->getName (40), 201 + i);
+            }
+        // lanes that already have points get a marker
+        for (auto& l : st.currentPattern().lanes)
+            if (l.channel == st.selectedChannel && ! l.points.empty())
+            {
+                const int id = l.kind == CCLane::PluginParam ? 201 + l.param : 101 + l.kind;
+                for (int i = 0; i < laneBox.getNumItems(); ++i) if (laneBox.getItemId (i) == id) laneBox.changeItemText (id, laneBox.getItemText (i) + "  *");
+            }
+        const int want = keep >= 100 ? keep + 1 : keep + 1;
+        bool found = false; for (int i = 0; i < laneBox.getNumItems(); ++i) if (laneBox.getItemId (i) == want) found = true;
+        laneMode = found ? keep : 0;
+        laneBox.setSelectedId (laneMode + 1, dontSendNotification);
+    }
+
     void paintVelocity (Graphics& g)
     {
         auto vr = velArea();
         g.setColour (Colour (0xff070102)); g.fillRect (vr);
         g.setColour (col::line); g.drawHorizontalLine (vr.getY(), 0, (float) getWidth());
-        g.setColour (col::dim); g.setFont (zfont (10.0f, true)); g.drawText ("VELOCITY", 4, vr.getY() + 4, keysW - 8, 14, Justification::centredLeft);
-        if (auto* v = st.currentPattern().channelNotes (st.selectedChannel))
-            for (int i = 0; i < (int) v->size(); ++i)
+        const auto plot = lanePlot();
+        const bool bip = laneMode == 1 || laneMode == 2 || laneMode == 3 || laneMode == 101;
+        if (bip) { g.setColour (col::line); g.drawHorizontalLine ((int) plot.getCentreY(), (float) keysW, (float) getWidth()); }
+        g.saveState(); g.reduceClipRegion (keysW, vr.getY() + 1, getWidth() - keysW, vr.getHeight() - 1);
+        if (! laneIsCC())
+        {
+            if (auto* v = st.currentPattern().channelNotes (st.selectedChannel))
+                for (int i = 0; i < (int) v->size(); ++i)
+                {
+                    const auto& n = (*v)[(size_t) i];
+                    const float x = stepToX (n.start);
+                    const float y = plot.getBottom() - noteLaneValue (n, laneMode) * plot.getHeight();
+                    const float base = bip ? plot.getCentreY() : plot.getBottom();
+                    g.setColour (selected.count (i) ? col::bone : col::accent);
+                    g.drawLine (x + 1, base, x + 1, y, 2.0f);
+                    g.fillEllipse (x - 2, y - 3, 6, 6);
+                }
+        }
+        else
+        {
+            const auto& pat = st.currentPattern();
+            const CCLane* lane = nullptr;
+            for (auto& l : pat.lanes) if (l.same (st.selectedChannel, laneKind(), laneParam())) lane = &l;
+            if (lane == nullptr || lane->points.empty())
             {
-                const auto& n = (*v)[(size_t) i];
-                const float x = stepToX (n.start);
-                if (x < keysW) continue;
-                const float h = (vr.getHeight() - 8) * n.velocity;
-                g.setColour (selected.count (i) ? col::bone : col::accent);
-                g.drawLine (x + 1, (float) vr.getBottom() - 3, x + 1, vr.getBottom() - 3 - h, 2.0f);
-                g.fillEllipse (x - 2, vr.getBottom() - 6 - h, 6, 6);
+                CCLane tmp; tmp.kind = laneKind();
+                const float y = plot.getBottom() - tmp.neutral() * plot.getHeight();
+                g.setColour (col::dim.withAlpha (0.6f));
+                const float dashes[] = { 4, 4 };
+                g.drawDashedLine (Line<float> ((float) keysW, y, (float) getWidth(), y), dashes, 2);
+                g.setFont (zfont (11)); g.drawText ("Drag here to draw " + laneBox.getText().upToFirstOccurrenceOf ("  *", false, false).toLowerCase() + ". Right-drag erases.", keysW + 8, (int) plot.getY(), 400, 16, Justification::centredLeft);
             }
+            else
+            {
+                Path p, fill;
+                const float x0 = stepToX (0), xEnd = stepToX (pat.lengthSteps);
+                p.startNewSubPath (x0, plot.getBottom() - lane->points.front().second * plot.getHeight());
+                for (auto& pt : lane->points) p.lineTo (stepToX (pt.first), plot.getBottom() - pt.second * plot.getHeight());
+                p.lineTo (xEnd, plot.getBottom() - lane->points.back().second * plot.getHeight());
+                fill = p; fill.lineTo (xEnd, plot.getBottom()); fill.lineTo (x0, plot.getBottom()); fill.closeSubPath();
+                g.setColour (col::accent.withAlpha (0.18f)); g.fillPath (fill);
+                g.setColour (col::accent); g.strokePath (p, PathStrokeType (1.8f));
+                if (lane->points.size() < 400)
+                    for (auto& pt : lane->points) { g.setColour (col::bone); g.fillEllipse (stepToX (pt.first) - 2, plot.getBottom() - pt.second * plot.getHeight() - 2, 4, 4); }
+            }
+        }
+        g.restoreState();
+        if (laneHover >= 0.0f) { g.setColour (col::text); g.setFont (zfont (10.5f, true)); g.drawText (laneValueText (laneHover), getWidth() - 90, vr.getY() + 4, 84, 14, Justification::centredRight); }
     }
+    Rectangle<float> lanePlot() const { auto vr = velArea().toFloat(); return { (float) keysW, vr.getY() + 26, vr.getWidth() - keysW, vr.getHeight() - 30 }; }
 
     void resized() override
     {
@@ -275,6 +399,8 @@ public:
         progB.setBounds (r2.removeFromLeft (120)); r2.removeFromLeft (6);
         quantB.setBounds (r2.removeFromLeft (90)); r2.removeFromLeft (6);
         toolsB.setBounds (r2.removeFromLeft (80));
+        laneBox.setBounds (4, velArea().getY() + 3, 210, 20);
+        laneClearB.setBounds (220, velArea().getY() + 3, 70, 20);
     }
 
     // ------------------------------------------------------------ mouse
@@ -282,7 +408,7 @@ public:
     {
         grabKeyboardFocus();
         const auto grid = gridArea();
-        if (velArea().contains (e.getPosition())) { st.checkpoint(); velDrag (e); return; }
+        if (velArea().contains (e.getPosition()) && e.y > velArea().getY() + 24) { st.checkpoint(); lastLaneX = -1; lastLaneV = -1; velDrag (e); return; }
         if (e.x < keysW && e.y > grid.getY())
         {
             const int pitch = yToPitch (e.y);
@@ -329,7 +455,7 @@ public:
 
     void mouseDrag (const MouseEvent& e) override
     {
-        if (velArea().contains (e.getMouseDownPosition())) { velDrag (e); return; }
+        if (velArea().contains (e.getMouseDownPosition()) && e.getMouseDownY() > velArea().getY() + 24) { velDrag (e); return; }
         if (erasing) { const int ni = noteAt (e.position); if (ni >= 0) deleteNotes ({ ni }); return; }
         if (boxStart.x > 0)
         {
@@ -422,7 +548,7 @@ public:
 
 private:
     // ------------------------------------------------------------ geometry
-    static constexpr int toolH = 32, rulerH = 18, chordH = 20, keysW = 70, velH = 74;
+    static constexpr int toolH = 32, rulerH = 18, chordH = 20, keysW = 70, velH = 104;
     Rectangle<int> gridArea() const { return { keysW, toolH * 2 + rulerH + chordH, getWidth() - keysW - 10, getHeight() - toolH * 2 - rulerH - chordH - velH }; }
     Rectangle<int> velArea() const { return { 0, getHeight() - velH, getWidth(), velH }; }
     int visibleRows() const { return gridArea().getHeight() / rowH + 1; }
@@ -464,17 +590,50 @@ private:
 
     void velDrag (const MouseEvent& e)
     {
-        const auto vr = velArea();
-        const float v = jlimit (0.05f, 1.0f, (vr.getBottom() - 3 - e.position.y) / (float) (vr.getHeight() - 8));
-        st.edit ([&] (Project&)
+        const auto plot = lanePlot();
+        const float v = jlimit (0.0f, 1.0f, (plot.getBottom() - e.position.y) / plot.getHeight());
+        laneHover = v;
+        const bool reset = e.mods.isPopupMenu();
+        if (! laneIsCC())
         {
-            auto& ns = notes();
-            for (int i = 0; i < (int) ns.size(); ++i)
+            st.edit ([&] (Project&)
             {
-                const float x = stepToX (ns[(size_t) i].start);
-                if (std::abs (x - e.position.x) < 6 || (selected.count (i) && e.mods.isShiftDown())) ns[(size_t) i].velocity = v;
-            }
-        });
+                auto& ns = notes();
+                for (int i = 0; i < (int) ns.size(); ++i)
+                {
+                    const float x = stepToX (ns[(size_t) i].start);
+                    const bool sweep = e.getDistanceFromDragStart() > 3 && x >= jmin (lastLaneX, e.position.x) - 2 && x <= jmax (lastLaneX, e.position.x) + 2;
+                    if (std::abs (x - e.position.x) < 6 || sweep || (selected.count (i) && e.mods.isShiftDown())) setNoteLaneValue (ns[(size_t) i], laneMode, v, reset);
+                }
+            });
+        }
+        else
+        {
+            const double res = 0.25;                                       // a point every 1/64 note
+            const double s1 = jlimit (0.0, (double) st.currentPattern().lengthSteps, std::round (xToStep (e.position.x) / res) * res);
+            const double s0 = lastLaneX < 0 ? s1 : jlimit (0.0, (double) st.currentPattern().lengthSteps, std::round (xToStep (lastLaneX) / res) * res);
+            const float v0 = lastLaneV < 0 ? v : lastLaneV;
+            const int ch = st.selectedChannel, kind = laneKind(), param = laneParam();
+            st.edit ([&] (Project&)
+            {
+                auto* l = st.currentPattern().lane (ch, kind, param, true);
+                if (reset) { l->eraseRange (jmin (s0, s1) - res * 0.5, jmax (s0, s1) + res * 0.5); }
+                else
+                {
+                    const double a = jmin (s0, s1), b = jmax (s0, s1);
+                    for (double s = a; s <= b + 1e-9; s += res)
+                    {
+                        const float t = b > a ? (float) ((s - s0) / (s1 - s0)) : 1.0f;
+                        l->setAt (s, v0 + (v - v0) * jlimit (0.0f, 1.0f, t), res);
+                    }
+                }
+                auto& ls = st.currentPattern().lanes;
+                ls.erase (std::remove_if (ls.begin(), ls.end(), [] (const CCLane& x) { return x.points.empty(); }), ls.end());
+            });
+            if (laneBox.getText().endsWith ("*") == false) rebuildLaneBox();
+        }
+        lastLaneX = e.position.x; lastLaneV = v;
+        repaint();
     }
 
     std::vector<int> chordPitches (int clicked, double start)
@@ -988,6 +1147,7 @@ private:
         keyBox.setSelectedId (st.project.key + 1, dontSendNotification);
         scaleBox.setSelectedId (st.project.scale + 1, dontSendNotification);
         if (st.selectedChannel != lastChannel) { lastChannel = st.selectedChannel; selected.clear(); }
+        rebuildLaneBox();
         if (st.remoteEpoch != seenEpoch) { seenEpoch = st.remoteEpoch; selected.clear(); }   // a collaborator changed notes
         detectChords();
         repaint();
@@ -999,6 +1159,8 @@ private:
         wasPlaying = st.engine.playing;
     }
 
+    ComboBox laneBox; TextButton laneClearB;
+    int laneMode = 0; float laneHover = -1, lastLaneX = -1, lastLaneV = -1;
     struct Drag { int mode = 0, note = -1, lastPitch = -1; double anchorStart = 0, origLen = 0; std::vector<std::pair<int, Note>> moving; std::vector<double> origLens; };
 
     AppState& st;

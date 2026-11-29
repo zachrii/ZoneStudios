@@ -400,6 +400,7 @@ public:
     int activeVoices() const { int n = 0; for (auto& v : voices) n += v.active ? 1 : 0; return n; }
     int numLayers() const { return (int) layers.size(); }
     void setBend (float semitones) override { bendSemis = semitones; bendRatio = 1.0; for (auto& l : layers) l.inst->setBend (semitones); }
+    void setMod (float amount) override { Instrument::setMod (amount); for (auto& l : layers) l.inst->setMod (amount); }
     void prepare (double rate) override { Instrument::prepare (rate); for (auto& l : layers) l.inst->prepare (rate); }
 
     // extra sounds stacked on this one (they share the envelopes, filter and LFO; each has its own level / tuning / pan)
@@ -519,6 +520,7 @@ public:
                 float semis = (v.curNote - (float) rootNote) + P.pitch + (P.fine + v.noteFine) * 0.01f + P.velToPitch * v.vel + bendSemis * (P.bendRange / 2.0f);
                 if (P.pitchEnv.on) semis += P.pitchEnv.amount * pe;
                 if (P.lfo.on && P.lfo.dest == LfoParams::ToPitch) semis += lfo * P.lfo.amount * 12.0f;
+                if (mod > 0.001f) semis += mod * 0.5f * (float) std::sin ((double) v.age2 * (MathConstants<double>::twoPi * 5.5 / sr));   // mod wheel = vibrato
                 const double step = std::exp2 (semis / 12.0) * bufRate / sr;
                 // ---- read the sample (4-point Hermite)
                 const double pos = v.pos;

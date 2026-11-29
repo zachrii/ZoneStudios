@@ -1,0 +1,10 @@
+#!/bin/bash
+# build + run every Zone Studios test
+cd /home/claude/e2e
+B="g++ -O2 -std=c++17 -I/tmp/juce/modules -I. -I/home/claude/zonestudios/Source -I/usr/include/freetype2 -DNDEBUG"
+L="obj/*.o $(pkg-config --libs freetype2 fontconfig) -lpthread -ldl -lrt"
+T="${@:-sampler_test e2e fltest ui_sampler ui_browser index_test pads_test lanes_test}"
+for t in $T; do ( $B $t.cpp $L -o $t 2>&1 | grep -m3 error ) & done; wait
+(cd /home/claude/zonestudios/server && PORT=8790 node server.js > /tmp/srv.log 2>&1 &); sleep 1.5
+for t in $T; do printf "%-14s %s\n" $t "$(timeout 300 ./$t 2>&1 | tail -1)"; done
+pkill -f "node server.js"; true

@@ -74,9 +74,11 @@ public:
             fresh.push_back (std::move (inst));
         }
         std::vector<int> chokes (fresh.size() + 1, -1);
+        std::vector<LaneState> ls (fresh.size() + 1);
         const ScopedLock sl (project.lock);
         instruments.swap (fresh);
         chokeAt.swap (chokes);
+        laneState.swap (ls);
         pendingOffs.clear();
     }
 
@@ -547,6 +549,7 @@ private:
                 const int p = jlimit (0, (int) project.patterns.size() - 1, currentPattern.load());
                 const auto& pat = project.patterns[(size_t) p];
                 collectNotes (pat, pos0, pos0 + span, pos0, stepsPerSample, 1e12, ons);
+                if (! pat.lanes.empty()) applyLanes (pat, std::fmod (pos0, (double) jmax (1, pat.lengthSteps)));
                 newPos = std::fmod (pos0 + span, (double) jmax (1, pat.lengthSteps));
             }
             else
@@ -562,6 +565,9 @@ private:
                                   stepsPerSample, clip.start + clip.length, ons);
                     const int shift = (int) ((a - pos0) / stepsPerSample);
                     for (size_t k = before; k < ons.size(); ++k) ons[k].offset += shift;
+                    const auto& cp = project.patterns[(size_t) clip.pattern];
+                    if (! cp.lanes.empty() && pos0 >= clip.start)
+                        applyLanes (cp, std::fmod (pos0 - clip.start + clip.offsetSec, (double) jmax (1, cp.lengthSteps)));
                 }
                 newPos = pos0 + span;
                 double end = loopEnd > loopStart ? loopEnd.load() : project.songLengthSteps();
@@ -570,6 +576,7 @@ private:
             }
         }
 
+        releaseLanes();
         // ---------- live MIDI keyboard (+ sustain pedal, pitch bend, mod wheel, MIDI-learn links)
         struct LiveEv { int off; bool on; int pitch; float vel; };
         std::vector<LiveEv> liveEvs;
@@ -698,7 +705,8 @@ private:
             if (! choked) { if (chokeOff > cursor) { inst.render (L + cursor, R + cursor, chokeOff - cursor); cursor = chokeOff; } inst.choke(); }
             if (cursor < n) inst.render (L + cursor, R + cursor, n - cursor);
 
-            const float pl = ch.volume * std::sqrt (0.5f * (1.0f - ch.pan)), pr = ch.volume * std::sqrt (0.5f * (1.0f + ch.pan));
+            const float cv = ch.volume * expressionOf (c);
+            const float pl = cv * std::sqrt (0.5f * (1.0f - ch.pan)), pr = cv * std::sqrt (0.5f * (1.0f + ch.pan));
             const int mt = jlimit (0, kNumMixerTracks - 1, ch.mixerTrack);
             trackBufs[(size_t) mt].addFrom (0, 0, L, n, pl * 1.414f);
             trackBufs[(size_t) mt].addFrom (1, 0, R, n, pr * 1.414f);
@@ -938,6 +946,48 @@ private:
     int blockSize = 512, maxBlock = 4096, roundTripLatency = 0, maxPluginLatency = 0;
     std::vector<std::unique_ptr<Instrument>> instruments;
     std::vector<int> chokeAt;        // per channel: sample in this block where its choke group cuts it (-1 = no)
+    // Piano Roll controller lanes: last value sent per channel (so plugins only get changes), and which ones a lane drives
+    struct LaneState { float mod = 0, bend = 0.5f, expr = 1; bool modOn = false, bendOn = false, exprOn = false, seenMod = false, seenBend = false, seenExpr = false; };
+    std::vector<LaneState> laneState;
+    float expressionOf (int c) const { return isPositiveAndBelow (c, (int) laneState.size()) && laneState[(size_t) c].exprOn ? laneState[(size_t) c].expr : 1.0f; }
+    void applyLanes (const Pattern& pat, double local)
+    {
+        const int numInst = jmin ((int) instruments.size(), (int) project.channels.size(), (int) laneState.size());
+        for (auto& l : pat.lanes)
+        {
+            if (! isPositiveAndBelow (l.channel, numInst) || l.points.empty()) continue;
+            const float v = l.valueAt (local);
+            auto& s = laneState[(size_t) l.channel];
+            auto& inst = *instruments[(size_t) l.channel];
+            switch (l.kind)
+            {
+                case CCLane::ModWheel:   s.seenMod = true; if (! s.modOn || std::abs (v - s.mod) > 0.004f) { inst.setMod (v); s.mod = v; s.modOn = true; } break;
+                case CCLane::PitchBend:  s.seenBend = true; if (! s.bendOn || std::abs (v - s.bend) > 0.0005f) { inst.setBend ((v - 0.5f) * 4.0f); s.bend = v; s.bendOn = true; } break;
+                case CCLane::Expression: s.seenExpr = true; s.expr = v; s.exprOn = true; break;
+                case CCLane::PluginParam:
+                    if (auto* pl = project.channels[(size_t) l.channel].plugin.get())
+                    {
+                        auto params = pl->getParameters();
+                        if (isPositiveAndBelow (l.param, params.size()) && std::abs (params[l.param]->getValue() - v) > 1e-4f) params[l.param]->setValue (v);
+                    }
+                    break;
+                default: break;
+            }
+        }
+    }
+    // lanes that stopped playing (pattern ended, transport stopped): put the controller back to rest
+    void releaseLanes()
+    {
+        const int numInst = jmin ((int) instruments.size(), (int) laneState.size());
+        for (int c = 0; c < numInst; ++c)
+        {
+            auto& s = laneState[(size_t) c];
+            if (s.modOn && ! s.seenMod) { instruments[(size_t) c]->setMod (0); s.modOn = false; s.mod = 0; }
+            if (s.bendOn && ! s.seenBend) { instruments[(size_t) c]->setBend (0); s.bendOn = false; s.bend = 0.5f; }
+            if (s.exprOn && ! s.seenExpr) { s.exprOn = false; s.expr = 1; }
+            s.seenMod = s.seenBend = s.seenExpr = false;
+        }
+    }
     std::vector<AudioBuffer<float>> trackBufs, outBufs;
     std::vector<int> order;
     AudioBuffer<float> chanBuf, dryBuf;

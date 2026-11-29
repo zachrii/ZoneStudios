@@ -221,6 +221,7 @@ private:
         const auto& pt = st.project.patterns[(size_t) i];
         XmlElement e ("Pat");
         e.setAttribute ("name", pt.name); e.setAttribute ("length", pt.lengthSteps); e.setAttribute ("colour", pt.colour.toString());
+        if (const auto cc = CCLane::encode (pt.lanes); cc.isNotEmpty()) e.setAttribute ("lanes", cc);
         for (int c = 0; c < (int) pt.notes.size(); ++c)
             for (auto& n : pt.notes[(size_t) c])
             {
@@ -584,7 +585,8 @@ private:
                     auto& pt = p.patterns[(size_t) i];
                     pt.name = x->getStringAttribute ("name"); pt.lengthSteps = x->getIntAttribute ("length", 16); pt.colour = Colour::fromString (x->getStringAttribute ("colour", "ffb3122b"));
                     pt.notes.clear();
-                    for (auto* ne : x->getChildIterator())
+                    pt.lanes = CCLane::decode (x->getStringAttribute ("lanes"));
+                    for (auto* ne : x->getChildWithTagNameIterator ("N"))
                     {
                         Note n; n.pitch = ne->getIntAttribute ("p"); n.start = ne->getDoubleAttribute ("s"); n.length = ne->getDoubleAttribute ("l", 1);
                         n.velocity = (float) ne->getDoubleAttribute ("v", 0.8); n.slide = ne->getBoolAttribute ("sl"); n.label = ne->getStringAttribute ("lb");

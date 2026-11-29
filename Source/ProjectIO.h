@@ -44,6 +44,7 @@ struct ProjectIO
         {
             auto* e = pats->createNewChildElement ("Pattern");
             e->setAttribute ("name", pt.name); e->setAttribute ("length", pt.lengthSteps); e->setAttribute ("colour", pt.colour.toString());
+            if (const auto cc = CCLane::encode (pt.lanes); cc.isNotEmpty()) e->setAttribute ("lanes", cc);
             for (int c = 0; c < (int) pt.notes.size(); ++c)
                 for (auto& n : pt.notes[(size_t) c])
                 {
@@ -249,7 +250,8 @@ struct ProjectIO
                 {
                     Pattern pt; pt.name = e->getStringAttribute ("name"); pt.lengthSteps = e->getIntAttribute ("length", 16);
                     if (e->hasAttribute ("colour")) pt.colour = Colour::fromString (e->getStringAttribute ("colour"));
-                    for (auto* ne : e->getChildIterator())
+                    pt.lanes = CCLane::decode (e->getStringAttribute ("lanes"));
+                    for (auto* ne : e->getChildWithTagNameIterator ("N"))
                     {
                         Note n; n.pitch = ne->getIntAttribute ("p"); n.start = ne->getDoubleAttribute ("s"); n.length = ne->getDoubleAttribute ("l", 1);
                         n.velocity = (float) ne->getDoubleAttribute ("v", 0.8); n.slide = ne->getBoolAttribute ("sl"); n.label = ne->getStringAttribute ("lb");
