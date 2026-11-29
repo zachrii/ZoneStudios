@@ -1,0 +1,19 @@
+1
+00:00:03,000 --> 00:00:04,200
+Got a drum kit?
+
+2
+00:00:04,250 --> 00:00:08,283
+Click plus kit and choose the folder or the zip.
+
+3
+00:00:08,333 --> 00:00:11,950
+You can also just drag it onto the Browser.
+
+4
+00:00:12,000 --> 00:00:19,665
+Zone Studios reads the file and folder names and sorts every sound: kicks, snares, hats, 808s, loops.
+
+5
+00:00:19,715 --> 00:00:22,950
+Keys and tempos in the names are read too.

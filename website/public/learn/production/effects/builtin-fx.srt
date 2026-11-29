@@ -1,0 +1,11 @@
+1
+00:00:03,000 --> 00:00:06,542
+Every built-in effect has the same simple panel.
+
+2
+00:00:06,592 --> 00:00:13,950
+The vocoder turns your voice into a synth: choose the built-in buzz, or any insert as the carrier.
+
+3
+00:00:14,000 --> 00:00:20,950
+The fastest way to add an effect: command slash, type its name, enter.

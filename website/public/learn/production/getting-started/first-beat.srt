@@ -1,0 +1,39 @@
+1
+00:00:03,000 --> 00:00:04,756
+Welcome to Zone Studios.
+
+2
+00:00:04,806 --> 00:00:09,950
+In the next five minutes you'll make a beat, change it, and save it.
+
+3
+00:00:10,000 --> 00:00:12,611
+Start from the Trap template.
+
+4
+00:00:12,661 --> 00:00:17,014
+It loads drums, an 808 and a melody at 140 BPM.
+
+5
+00:00:17,064 --> 00:00:19,950
+Press the space bar to hear it.
+
+6
+00:00:20,000 --> 00:00:22,972
+Press F6 for the Channel Rack.
+
+7
+00:00:23,022 --> 00:00:28,410
+Each row is a sound and each box is a sixteenth note.
+
+8
+00:00:28,460 --> 00:00:33,950
+Click a box to add a hit, click it again to remove it.
+
+9
+00:00:34,000 --> 00:00:41,088
+When it sounds good, press Command S, or Control S on Windows, and give your project a name.
+
+10
+00:00:41,138 --> 00:00:42,950
+That's your first beat.

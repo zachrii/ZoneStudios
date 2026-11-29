@@ -1,0 +1,15 @@
+1
+00:00:03,000 --> 00:00:07,018
+Click the channel name to open the Zone Sampler.
+
+2
+00:00:07,068 --> 00:00:12,950
+Drag S and E on the waveform to trim where the sound starts and ends.
+
+3
+00:00:13,000 --> 00:00:19,527
+Normalize brings the peak up to zero dB; trim silence skips the quiet parts.
+
+4
+00:00:19,577 --> 00:00:21,950
+Your file is never changed.

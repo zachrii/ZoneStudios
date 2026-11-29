@@ -1,0 +1,11 @@
+1
+00:00:03,000 --> 00:00:08,552
+Switch to legato and overlapping notes slide into each other.
+
+2
+00:00:08,602 --> 00:00:11,950
+Glide sets how long the slide takes.
+
+3
+00:00:12,000 --> 00:00:19,950
+In the piano roll, alt-click a note to make it a slide note, the classic trap 808 glide.

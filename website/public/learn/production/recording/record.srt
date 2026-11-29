@@ -1,0 +1,11 @@
+1
+00:00:03,000 --> 00:00:08,950
+Click the record dot on the track you want to sing on.
+
+2
+00:00:09,000 --> 00:00:10,278
+Press R to record.
+
+3
+00:00:10,328 --> 00:00:17,950
+When you stop, the take lands on the track, lined up with the beat even after your interface's latency.

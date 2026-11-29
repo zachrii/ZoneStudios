@@ -1,0 +1,7 @@
+1
+00:00:03,000 --> 00:00:04,534
+Moving from FL Studio?
+
+2
+00:00:04,584 --> 00:00:11,950
+Import your projects: patterns, playlist, mixer and your third-party plugins' settings come with them.

@@ -1,0 +1,7 @@
+1
+00:00:03,000 --> 00:00:05,283
+Command E exports your song.
+
+2
+00:00:05,333 --> 00:00:11,950
+Tick stems and you also get one file per mixer track, ready for a mix engineer.

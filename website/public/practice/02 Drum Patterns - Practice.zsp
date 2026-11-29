@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<ZoneStudiosProject version="2" swing="0.0" name="02 Drum Patterns - Practice" bpm="142.0"
+                    key="1" scale="2">
+  <Channels>
+    <Channel name="Kick" type="0" drum="0" preset="0" sample="" volume="0.800000011920929"
+             pan="0.0" mute="0" mixer="3" root="60" colour="ffff1f3d" wave="0"
+             a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
+             cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
+             oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
+             sr="0.05000000074505806" sp="0.0" srev="0" sone="1" solo="0">
+      <Sampler v="2" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
+               en="1.0" loop="0" ls="0.0" le="1.0" xf="0.0" dc="1" vm="0" gl="0.0"
+               mv="16" cut="0" choke="0" cf="0.004000000189989805" vvol="1.0"
+               vflt="0.0" vpit="0.0" bend="2.0" kt="0.0" ft="0" fc="18000.0"
+               fr="0.1000000014901161">
+        <VolEnv on="1" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
+                s="1.0" r="0.05000000074505806" amt="1.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <PitchEnv on="0" dl="0.0" a="0.0" h="0.0" d="0.07999999821186066" s="0.0"
+                  r="0.05000000074505806" amt="12.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <FilterEnv on="0" dl="0.0" a="0.002000000094994903" h="0.0" d="0.25" s="0.300000011920929"
+                   r="0.2000000029802322" amt="3.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <Lfo on="0" w="0" rate="4.0" sync="0" amt="0.25" dl="0.0" fade="0.0"
+             dest="0" rt="1"/>
+      </Sampler>
+    </Channel>
+    <Channel name="Clap" type="0" drum="2" preset="0" sample="" volume="0.800000011920929"
+             pan="0.0" mute="0" mixer="4" root="60" colour="ffff7a2e" wave="0"
+             a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
+             cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
+             oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
+             sr="0.05000000074505806" sp="0.0" srev="0" sone="1" solo="0">
+      <Sampler v="2" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
+               en="1.0" loop="0" ls="0.0" le="1.0" xf="0.0" dc="1" vm="0" gl="0.0"
+               mv="16" cut="0" choke="0" cf="0.004000000189989805" vvol="1.0"
+               vflt="0.0" vpit="0.0" bend="2.0" kt="0.0" ft="0" fc="18000.0"
+               fr="0.1000000014901161">
+        <VolEnv on="1" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
+                s="1.0" r="0.05000000074505806" amt="1.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <PitchEnv on="0" dl="0.0" a="0.0" h="0.0" d="0.07999999821186066" s="0.0"
+                  r="0.05000000074505806" amt="12.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <FilterEnv on="0" dl="0.0" a="0.002000000094994903" h="0.0" d="0.25" s="0.300000011920929"
+                   r="0.2000000029802322" amt="3.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <Lfo on="0" w="0" rate="4.0" sync="0" amt="0.25" dl="0.0" fade="0.0"
+             dest="0" rt="1"/>
+      </Sampler>
+    </Channel>
+    <Channel name="Hi-Hat" type="0" drum="3" preset="0" sample="" volume="0.800000011920929"
+             pan="0.0" mute="0" mixer="5" root="60" colour="ffd8a24a" wave="0"
+             a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
+             cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
+             oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
+             sr="0.05000000074505806" sp="0.0" srev="0" sone="1" solo="0">
+      <Sampler v="2" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
+               en="1.0" loop="0" ls="0.0" le="1.0" xf="0.0" dc="1" vm="0" gl="0.0"
+               mv="16" cut="0" choke="0" cf="0.004000000189989805" vvol="1.0"
+               vflt="0.0" vpit="0.0" bend="2.0" kt="0.0" ft="0" fc="18000.0"
+               fr="0.1000000014901161">
+        <VolEnv on="1" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
+                s="1.0" r="0.05000000074505806" amt="1.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <PitchEnv on="0" dl="0.0" a="0.0" h="0.0" d="0.07999999821186066" s="0.0"
+                  r="0.05000000074505806" amt="12.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <FilterEnv on="0" dl="0.0" a="0.002000000094994903" h="0.0" d="0.25" s="0.300000011920929"
+                   r="0.2000000029802322" amt="3.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <Lfo on="0" w="0" rate="4.0" sync="0" amt="0.25" dl="0.0" fade="0.0"
+             dest="0" rt="1"/>
+      </Sampler>
+    </Channel>
+    <Channel name="808" type="0" drum="5" preset="0" sample="" volume="0.800000011920929"
+             pan="0.0" mute="0" mixer="6" root="36" colour="ffb83cff" wave="0"
+             a="0.004999999888241291" d="0.25" s="0.699999988079071" r="0.25"
+             cut="6000.0" res="0.2000000029802322" det="0.2000000029802322"
+             oct="0" glide="0.05999999865889549" sa="0.001000000047497451"
+             sr="0.05000000074505806" sp="0.0" srev="0" sone="1" solo="0">
+      <Sampler v="2" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
+               en="1.0" loop="0" ls="0.0" le="1.0" xf="0.0" dc="1" vm="0" gl="0.0"
+               mv="16" cut="0" choke="0" cf="0.004000000189989805" vvol="1.0"
+               vflt="0.0" vpit="0.0" bend="2.0" kt="0.0" ft="0" fc="18000.0"
+               fr="0.1000000014901161">
+        <VolEnv on="1" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
+                s="1.0" r="0.05000000074505806" amt="1.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <PitchEnv on="0" dl="0.0" a="0.0" h="0.0" d="0.07999999821186066" s="0.0"
+                  r="0.05000000074505806" amt="12.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <FilterEnv on="0" dl="0.0" a="0.002000000094994903" h="0.0" d="0.25" s="0.300000011920929"
+                   r="0.2000000029802322" amt="3.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <Lfo on="0" w="0" rate="4.0" sync="0" amt="0.25" dl="0.0" fade="0.0"
+             dest="0" rt="1"/>
+      </Sampler>
+    </Channel>
+    <Channel name="Drill Pluck" type="1" drum="0" preset="2" sample="" volume="0.800000011920929"
+             pan="0.0" mute="0" mixer="7" root="60" colour="ff3cc7ff" wave="1"
+             a="0.001000000047497451" d="0.1800000071525574" s="0.0" r="0.1500000059604645"
+             cut="3200.0" res="0.449999988079071" det="0.0" oct="0" glide="0.05999999865889549"
+             sa="0.001000000047497451" sr="0.05000000074505806" sp="0.0" srev="0"
+             sone="1" solo="0">
+      <Sampler v="2" fine="0.0" gain="0.0" width="1.0" inv="0" swap="0" st="0.0"
+               en="1.0" loop="0" ls="0.0" le="1.0" xf="0.0" dc="1" vm="0" gl="0.0"
+               mv="16" cut="0" choke="0" cf="0.004000000189989805" vvol="1.0"
+               vflt="0.0" vpit="0.0" bend="2.0" kt="0.0" ft="0" fc="18000.0"
+               fr="0.1000000014901161">
+        <VolEnv on="1" dl="0.0" a="0.001000000047497451" h="0.0" d="0.300000011920929"
+                s="1.0" r="0.05000000074505806" amt="1.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <PitchEnv on="0" dl="0.0" a="0.0" h="0.0" d="0.07999999821186066" s="0.0"
+                  r="0.05000000074505806" amt="12.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <FilterEnv on="0" dl="0.0" a="0.002000000094994903" h="0.0" d="0.25" s="0.300000011920929"
+                   r="0.2000000029802322" amt="3.0" ac="0.0" dc="0.0" rc="0.0"/>
+        <Lfo on="0" w="0" rate="4.0" sync="0" amt="0.25" dl="0.0" fade="0.0"
+             dest="0" rt="1"/>
+      </Sampler>
+    </Channel>
+  </Channels>
+  <Patterns>
+    <Pattern name="Pattern 1" length="32" colour="ffb3122b">
+      <N c="0" p="60" s="0.0" l="1.0" v="0.8500000238418579"/>
+      <N c="0" p="60" s="22.0" l="1.0" v="0.8500000238418579"/>
+      <N c="1" p="60" s="12.0" l="1.0" v="0.8500000238418579"/>
+      <N c="1" p="60" s="28.0" l="1.0" v="0.8500000238418579"/>
+      <N c="2" p="60" s="0.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="3.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="6.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="8.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="11.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="14.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="16.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="19.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="22.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="24.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="27.0" l="1.0" v="0.6499999761581421"/>
+      <N c="2" p="60" s="30.0" l="1.0" v="0.6499999761581421"/>
+    </Pattern>
+    <Pattern name="Pattern 2" length="32" colour="ffb3122b"/>
+  </Patterns>
+  <Assets/>
+  <Clips>
+    <Clip kind="0" track="0" start="0.0" length="32.0" pattern="0" asset="-1"
+          offset="0.0" gain="1.0" pitch="0.0" reverse="0" fin="0.0" fout="0.0"
+          muted="0" name="" colour="0"/>
+    <Clip kind="0" track="0" start="32.0" length="32.0" pattern="0" asset="-1"
+          offset="0.0" gain="1.0" pitch="0.0" reverse="0" fin="0.0" fout="0.0"
+          muted="0" name="" colour="0"/>
+    <Clip kind="0" track="0" start="64.0" length="32.0" pattern="0" asset="-1"
+          offset="0.0" gain="1.0" pitch="0.0" reverse="0" fin="0.0" fout="0.0"
+          muted="0" name="" colour="0"/>
+    <Clip kind="0" track="0" start="96.0" length="32.0" pattern="0" asset="-1"
+          offset="0.0" gain="1.0" pitch="0.0" reverse="0" fin="0.0" fout="0.0"
+          muted="0" name="" colour="0"/>
+  </Clips>
+  <Tracks>
+    <T name="Beat" colour="0" mute="0" height="1.0" insert="1" solo="0"/>
+    <T name="Vocals" colour="-34258" mute="0" height="1.0" insert="2"
+       solo="0"/>
+    <T name="Track 3" colour="0" mute="0" height="1.0" insert="3" solo="0"/>
+    <T name="Track 4" colour="0" mute="0" height="1.0" insert="4" solo="0"/>
+    <T name="Track 5" colour="0" mute="0" height="1.0" insert="5" solo="0"/>
+    <T name="Track 6" colour="0" mute="0" height="1.0" insert="6" solo="0"/>
+    <T name="Track 7" colour="0" mute="0" height="1.0" insert="7" solo="0"/>
+    <T name="Track 8" colour="0" mute="0" height="1.0" insert="8" solo="0"/>
+    <T name="Track 9" colour="0" mute="0" height="1.0" insert="9" solo="0"/>
+    <T name="Track 10" colour="0" mute="0" height="1.0" insert="10"
+       solo="0"/>
+    <T name="Track 11" colour="0" mute="0" height="1.0" insert="11"
+       solo="0"/>
+    <T name="Track 12" colour="0" mute="0" height="1.0" insert="12"
+       solo="0"/>
+    <T name="Track 13" colour="0" mute="0" height="1.0" insert="13"
+       solo="0"/>
+    <T name="Track 14" colour="0" mute="0" height="1.0" insert="14"
+       solo="0"/>
+    <T name="Track 15" colour="0" mute="0" height="1.0" insert="15"
+       solo="0"/>
+    <T name="Track 16" colour="0" mute="0" height="1.0" insert="16"
+       solo="0"/>
+    <T name="Track 17" colour="0" mute="0" height="1.0" insert="17"
+       solo="0"/>
+    <T name="Track 18" colour="0" mute="0" height="1.0" insert="18"
+       solo="0"/>
+    <T name="Track 19" colour="0" mute="0" height="1.0" insert="19"
+       solo="0"/>
+    <T name="Track 20" colour="0" mute="0" height="1.0" insert="20"
+       solo="0"/>
+    <T name="Track 21" colour="0" mute="0" height="1.0" insert="21"
+       solo="0"/>
+    <T name="Track 22" colour="0" mute="0" height="1.0" insert="22"
+       solo="0"/>
+    <T name="Track 23" colour="0" mute="0" height="1.0" insert="23"
+       solo="0"/>
+    <T name="Track 24" colour="0" mute="0" height="1.0" insert="24"
+       solo="0"/>
+    <T name="Track 25" colour="0" mute="0" height="1.0" insert="25"
+       solo="0"/>
+    <T name="Track 26" colour="0" mute="0" height="1.0" insert="26"
+       solo="0"/>
+    <T name="Track 27" colour="0" mute="0" height="1.0" insert="27"
+       solo="0"/>
+    <T name="Track 28" colour="0" mute="0" height="1.0" insert="28"
+       solo="0"/>
+    <T name="Track 29" colour="0" mute="0" height="1.0" insert="29"
+       solo="0"/>
+    <T name="Track 30" colour="0" mute="0" height="1.0" insert="30"
+       solo="0"/>
+    <T name="Track 31" colour="0" mute="0" height="1.0" insert="31"
+       solo="0"/>
+    <T name="Track 32" colour="0" mute="0" height="1.0" insert="32"
+       solo="0"/>
+    <T name="Track 33" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 34" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 35" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 36" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 37" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 38" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 39" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 40" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 41" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 42" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 43" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 44" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 45" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 46" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 47" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 48" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 49" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 50" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 51" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 52" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 53" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 54" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 55" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 56" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 57" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 58" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 59" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+    <T name="Track 60" colour="0" mute="0" height="1.0" insert="0" solo="0"/>
+  </Tracks>
+  <Markers/>
+  <Info title="" author="" genre="" description="" notes="" artwork=""/>
+  <MidiLinks/>
+  <KeyLabels/>
+  <Mixer>
+    <Track name="Master" volume="0.800000011920929" pan="0.0" mute="0" solo="0"
+           width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 1" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Vocals" volume="0.800000011920929" pan="0.0" mute="0" solo="0"
+           width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Kick" volume="0.800000011920929" pan="0.0" mute="0" solo="0"
+           width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Clap" volume="0.800000011920929" pan="0.0" mute="0" solo="0"
+           width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Hi-Hat" volume="0.800000011920929" pan="0.0" mute="0" solo="0"
+           width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="808" volume="0.800000011920929" pan="0.0" mute="0" solo="0"
+           width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Drill Pluck" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 8" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 9" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 10" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 11" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 12" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 13" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 14" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 15" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 16" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 17" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 18" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 19" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 20" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 21" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 22" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 23" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 24" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 25" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 26" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 27" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 28" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 29" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 30" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 31" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+    <Track name="Insert 32" volume="0.800000011920929" pan="0.0" mute="0"
+           solo="0" width="1.0" route="0" colour="0" invert="0" slotMix="1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000"/>
+  </Mixer>
+</ZoneStudiosProject>

@@ -1,0 +1,39 @@
+1
+00:00:03,000 --> 00:00:06,661
+The Playlist is your song from left to right.
+
+2
+00:00:06,711 --> 00:00:10,950
+Patterns, audio and automation clips sit on tracks.
+
+3
+00:00:11,000 --> 00:00:14,164
+The Channel Rack holds your sounds.
+
+4
+00:00:14,214 --> 00:00:19,950
+Each row has volume, pan, its mixer insert and a row of steps.
+
+5
+00:00:20,000 --> 00:00:25,526
+The Piano Roll is for anything with notes: melodies, chords and 808s.
+
+6
+00:00:25,576 --> 00:00:27,950
+Higher rows are higher notes.
+
+7
+00:00:28,000 --> 00:00:32,813
+The Mixer is where every sound gets its level and its effects.
+
+8
+00:00:32,863 --> 00:00:35,950
+You'll spend a whole course here later.
+
+9
+00:00:36,000 --> 00:00:38,528
+Not sure what something does?
+
+10
+00:00:38,578 --> 00:00:43,950
+Hover over it and read the hint bar in the top right corner.

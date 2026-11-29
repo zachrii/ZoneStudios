@@ -185,6 +185,24 @@ struct ProjectIO
         return x->writeTo (f);
     }
 
+    // a sample saved on another computer (or moved): look next to the project, in its "Audio" folder,
+    // and in this computer's Packs folder (the Zone Starter Kit is the same everywhere)
+    static String resolveSample (const String& saved, const File& projectFile)
+    {
+        if (saved.isEmpty() || (File::isAbsolutePath (saved) && File (saved).existsAsFile())) return saved;
+        const String norm = saved.replaceCharacter ('\\', '/');
+        const String name = norm.fromLastOccurrenceOf ("/", false, false);
+        const File audioDir = projectFile.getSiblingFile (projectFile.getFileNameWithoutExtension() + " Audio");
+        for (auto& f : { audioDir.getChildFile (name), projectFile.getSiblingFile (name), projectFile.getParentDirectory().getChildFile ("Samples").getChildFile (name) })
+            if (f.existsAsFile()) return f.getFullPathName();
+        if (norm.containsIgnoreCase ("/Packs/"))
+        {
+            const File f = Packs::root().getChildFile (norm.fromLastOccurrenceOf ("/Packs/", false, true));
+            if (f.existsAsFile()) return f.getFullPathName();
+        }
+        return saved;
+    }
+
     // ------------------------------------------------------------ open
     // plugins are re-created asynchronously; onPlugin is called for each (track, slot, desc, state)
     using PluginLoader = std::function<void (int, int, const PluginDescription&, const MemoryBlock&, bool)>;
@@ -230,8 +248,9 @@ struct ProjectIO
                     Channel c;
                     c.name = e->getStringAttribute ("name"); c.type = (InstType) e->getIntAttribute ("type");
                     c.drum = (DrumKind) e->getIntAttribute ("drum"); c.synthPreset = e->getIntAttribute ("preset");
-                    c.samplePath = e->getStringAttribute ("sample");
+                    c.samplePath = resolveSample (e->getStringAttribute ("sample"), file);
                     c.layers = SampleLayer::read (*e);
+                    for (auto& ly : c.layers) ly.path = resolveSample (ly.path, file);
                     c.volume = (float) e->getDoubleAttribute ("volume", 0.8); c.pan = (float) e->getDoubleAttribute ("pan");
                     c.mute = e->getBoolAttribute ("mute"); c.mixerTrack = e->getIntAttribute ("mixer", 1);
                     c.rootNote = e->getIntAttribute ("root", 60); c.colour = Colour::fromString (e->getStringAttribute ("colour", "ffd0142f"));

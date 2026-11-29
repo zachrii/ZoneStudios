@@ -1,0 +1,7 @@
+1
+00:00:03,000 --> 00:00:07,620
+Scan once, and your instruments show up in the browser.
+
+2
+00:00:07,670 --> 00:00:11,950
+VST3 works on Mac and Windows, Audio Units on Mac.

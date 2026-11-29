@@ -1,0 +1,15 @@
+1
+00:00:03,000 --> 00:00:06,455
+Three tools: draw, select, and slide.
+
+2
+00:00:06,505 --> 00:00:11,950
+Draw a note with a click, drag its end to make it longer.
+
+3
+00:00:12,000 --> 00:00:13,694
+Tell it your key.
+
+4
+00:00:13,744 --> 00:00:19,950
+With snap to key on, you physically can't play a wrong note.

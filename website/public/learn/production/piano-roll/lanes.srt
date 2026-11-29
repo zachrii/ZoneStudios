@@ -1,0 +1,15 @@
+1
+00:00:03,000 --> 00:00:07,171
+The bottom lane edits more than velocity.
+
+2
+00:00:07,221 --> 00:00:09,950
+Pick a lane from its menu.
+
+3
+00:00:10,000 --> 00:00:18,254
+Controllers like pitch bend and mod wheel are drawn over time and play back with the pattern.
+
+4
+00:00:18,304 --> 00:00:19,950
+Right-drag erases.

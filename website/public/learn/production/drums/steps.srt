@@ -1,0 +1,23 @@
+1
+00:00:03,000 --> 00:00:05,560
+Each box is a sixteenth note.
+
+2
+00:00:05,610 --> 00:00:07,720
+Four boxes make a beat.
+
+3
+00:00:07,770 --> 00:00:11,950
+Program the kick first, it anchors everything.
+
+4
+00:00:12,000 --> 00:00:15,260
+Swing delays every second sixteenth.
+
+5
+00:00:15,310 --> 00:00:19,950
+A little swing makes programmed drums feel played.
+
+6
+00:00:20,000 --> 00:00:25,950
+Use the length box to make the pattern one, two, four or eight bars long.

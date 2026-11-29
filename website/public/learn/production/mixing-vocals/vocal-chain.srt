@@ -1,0 +1,15 @@
+1
+00:00:03,000 --> 00:00:05,617
+Each sound has its own insert.
+
+2
+00:00:05,667 --> 00:00:10,950
+Select the vocals to see its ten effect slots on the right.
+
+3
+00:00:11,000 --> 00:00:17,730
+Add effects top to bottom: gate, de-esser, compressor, EQ, then reverb or delay.
+
+4
+00:00:17,780 --> 00:00:20,950
+Order matters, the signal flows down.

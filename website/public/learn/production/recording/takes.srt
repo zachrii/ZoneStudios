@@ -1,0 +1,15 @@
+1
+00:00:03,000 --> 00:00:08,142
+With a loop region set, every pass becomes a new take.
+
+2
+00:00:08,192 --> 00:00:12,950
+The newest one plays; the others wait underneath.
+
+3
+00:00:13,000 --> 00:00:16,387
+To fix just one line, set a punch range.
+
+4
+00:00:16,438 --> 00:00:23,950
+Only those bars are kept, and recording starts a bar early so you can feel the lead-in.
