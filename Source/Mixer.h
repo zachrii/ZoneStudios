@@ -334,7 +334,7 @@ public:
     {
         st.createPlugin (d, [this, track, slot, openEditorAfter] (std::unique_ptr<AudioPluginInstance> inst, const String& err)
         {
-            if (inst == nullptr) { AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Couldn't load plugin", err); return; }
+            if (inst == nullptr) { messageBox (MessageBoxIconType::WarningIcon, "Couldn't load plugin", err); return; }
             st.putPlugin (track, slot, std::move (inst));
             refreshSide();
             if (openEditorAfter) openEditor (track, slot);
@@ -343,7 +343,7 @@ public:
     void addToSelected (const PluginDescription& d)
     {
         const int t = st.selectedMixer, s = st.firstEmptySlot (t);
-        if (s < 0) { AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "No free slot", "All 8 slots on this track are full."); return; }
+        if (s < 0) { messageBox (MessageBoxIconType::InfoIcon, "No free slot", "All 8 slots on this track are full."); return; }
         loadPlugin (t, s, d);
     }
     void addZoneTuneTo (int track)
@@ -370,7 +370,7 @@ public:
             }
         st.savePluginList();
         st.sendChangeMessage();
-        if (found == 0) AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "ZoneTune not found", "Install ZoneTune first (run build_mac.sh in the ZoneTune folder), then try again.");
+        if (found == 0) messageBox (MessageBoxIconType::InfoIcon, "ZoneTune not found", "Install ZoneTune first (run build_mac.sh in the ZoneTune folder), then try again.");
         else if (then) then();
     }
     void openScanner()

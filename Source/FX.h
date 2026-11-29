@@ -61,7 +61,9 @@ public:
     {
         XmlElement x ("ZoneFX"); x.setAttribute ("id", id);
         for (auto* p : getParameters())
-            if (auto* rp = dynamic_cast<RangedAudioParameter*> (p)) x.setAttribute (rp->getParameterID(), rp->getValue());
+            // 6 decimals: far finer than any knob can be set, and it reads back as exactly the same text, so saving
+            // and reopening a project never nudges a setting (full float precision drifted in the last digit)
+            if (auto* rp = dynamic_cast<RangedAudioParameter*> (p)) x.setAttribute (rp->getParameterID(), String (rp->getValue(), 6));
         copyXmlToBinary (x, mb);
     }
     void setStateInformation (const void* data, int size) override

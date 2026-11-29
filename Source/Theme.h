@@ -120,6 +120,13 @@ namespace tok
     }
 }
 
+// a message box that is safe everywhere: with no screen attached (servers, automated tests) it's logged instead of
+// shown, because JUCE can't lay out a window without a display
+inline void messageBox (MessageBoxIconType icon, const String& title, const String& text)
+{
+    if (Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) { Logger::writeToLog (title + ": " + text); return; }
+    AlertWindow::showMessageBoxAsync (icon, title, text);
+}
 inline Font zfont (float size, bool bold = false)
 {
     return tok::font (size, bold);

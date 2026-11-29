@@ -374,7 +374,7 @@ struct ProjectIO
         for (auto& c : st.project.channels) if (c.type == InstType::Sampler && c.samplePath.isNotEmpty() && ! File (c.samplePath).existsAsFile()) missing.add (c.name + "  (" + c.samplePath + ")");
         for (auto& a2 : st.project.assets) if (a2->buffer.getNumSamples() == 0) missing.add (a2->name + "  (audio clip)");
         if (! missing.isEmpty())
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Missing sounds",
+            messageBox (MessageBoxIconType::WarningIcon, "Missing sounds",
                 "These sounds couldn't be found - they may have been moved or deleted. Right-click the channel > Replace with to pick them again:\n\n"
                 + [&] { StringArray b; for (int i = 0; i < jmin (20, missing.size()); ++i) b.add (missing[i]); if (missing.size() > 20) b.add ("... and " + String (missing.size() - 20) + " more"); return b.joinIntoString ("\n"); }());
         // plugins

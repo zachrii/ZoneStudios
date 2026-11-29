@@ -241,7 +241,7 @@ public:
             case 4: ops::removeDC (b, sr); commit (std::move (b), "DC offset removed", false); break;
             case 5:
             {
-                if (selB - selA < (int) (sr * 0.1)) { AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "Remove noise", "First select at least 0.1 s where there's ONLY the noise (hiss, hum, room tone) - then run this again."); return; }
+                if (selB - selA < (int) (sr * 0.1)) { messageBox (MessageBoxIconType::InfoIcon, "Remove noise", "First select at least 0.1 s where there's ONLY the noise (hiss, hum, room tone) - then run this again."); return; }
                 commit (ops::denoise (b, ops::range (b, selA, selB), 0.8f), "noise removed", false);
                 break;
             }
