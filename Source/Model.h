@@ -322,6 +322,7 @@ struct Channel
     std::shared_ptr<AudioPluginInstance> plugin;
     // ... or, when it couldn't be loaded on this Mac, what it was (<PLUGIN> description + state) so it isn't lost
     String missingPlugin;
+    String pluginError;            // why the plugin didn't start on this Mac (not saved)
 };
 
 // a controller drawn over time inside a pattern (Piano Roll event lanes): mod wheel, pitch bend, expression, plugin parameter

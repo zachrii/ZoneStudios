@@ -252,8 +252,14 @@ public:
             g.setGradientFill (ng); g.fillRoundedRectangle (nm, 4);
             g.saveState(); Path np; np.addRoundedRectangle (nm, 4); g.reduceClipRegion (np); g.setTiledImageFill (art::tile (2), 0, 0, 0.3f); g.fillRect (nm); g.restoreState();
             g.setColour (c == armed ? col::accent : Colours::black.withAlpha (0.7f)); g.drawRoundedRectangle (nm, 4, c == armed ? 1.6f : 1.0f);
-            g.setColour (col::text); g.setFont (zfont (12.5f, true));
-            g.drawText (ch.name, nm.reduced (8, 0).toNearestInt(), Justification::centredLeft, true);
+            const bool dead = ch.type == InstType::Plugin && ch.plugin == nullptr;
+            g.setColour (dead ? col::dim : col::text); g.setFont (zfont (12.5f, true));
+            g.drawText (ch.name, nm.reduced (8, 0).withTrimmedRight (dead ? 14 : 0).toNearestInt(), Justification::centredLeft, true);
+            if (dead)   // not loaded: "!" = didn't start / not installed (hover shows why), "..." = still starting
+            {
+                g.setColour (ch.pluginError.isNotEmpty() ? col::accent : col::dim); g.setFont (zfont (12.0f, true));
+                g.drawText (ch.pluginError.isNotEmpty() ? "!" : "...", nm.withTrimmedRight (5).withLeft (nm.getRight() - 18).toNearestInt(), Justification::centredRight);
+            }
             // selected LED
             auto sel = Rectangle<float> (nm.getRight() + 3, row.getCentreY() - 4.0f, 6, 8);
             g.setColour (c == armed ? col::good : Colour (0xff2a1014)); g.fillRoundedRectangle (sel, 2);
@@ -783,8 +789,20 @@ private:
         if (isPositiveAndBelow (c, (int) st.project.channels.size()) && st.project.channels[(size_t) c].type == InstType::Plugin)
         {
             st.selectChannel (c);
-            if (st.project.channels[(size_t) c].plugin != nullptr) { if (onOpenInstrument) onOpenInstrument (c); }
-            else if (st.notify) st.notify ("This instrument isn't installed on this Mac, so it can't be opened.");
+            auto& ch = st.project.channels[(size_t) c];
+            if (ch.plugin != nullptr) { if (onOpenInstrument) onOpenInstrument (c); return; }
+            PluginDescription want, use; MemoryBlock state;
+            const bool installed = AppState::parseInstrumentXml (ch.missingPlugin, want, state) && st.findPlugin (want, use);
+            if (! installed) { if (st.notify) st.notify ("\"" + want.name + "\" isn't installed on this Mac (or hasn't been scanned - Settings > Plugins), so it can't be opened."); return; }
+            // installed but it didn't start (or is still starting): start it now and open it when it's ready
+            if (st.notify) st.notify (st.isLoadingPlugins() ? "Still starting " + ch.name + " - it opens as soon as it's ready." : "Starting " + ch.name + " again...");
+            const String key = ch.missingPlugin;
+            st.loadChannelPlugins ([this, key, name = ch.name] (const StringArray& missing)
+            {
+                for (int i = 0; i < (int) st.project.channels.size(); ++i)
+                    if (st.project.channels[(size_t) i].plugin != nullptr && st.project.channels[(size_t) i].name == name) { if (onOpenInstrument) onOpenInstrument (i); return; }
+                for (auto& m : missing) if (m.startsWith (name) && st.notify) { st.notify (m); return; }
+            });
             return;
         }
         st.selectChannel (c);

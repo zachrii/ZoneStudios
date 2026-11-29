@@ -263,43 +263,93 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         for (auto& d : types) if (d.name.equalsIgnoreCase (want.name)) { found = d; return true; }
         return false;
     }
-    // loads every instrument channel whose plugin isn't loaded yet; reports the ones not installed
+    // loads every instrument channel whose plugin isn't loaded yet, ONE AT A TIME (several copies of the same
+    // plugin starting at once - e.g. two Serums in an FL project - could leave the first one dead), retrying a
+    // plugin that fails to start once. Reports the ones not installed and the ones that didn't start.
+    // A call made while a load is running is folded into it (it runs again afterwards).
     void loadChannelPlugins (std::function<void (const StringArray& missing)> done = nullptr)
     {
-        auto missing = std::make_shared<StringArray>();
-        auto counter = std::make_shared<int> (1);     // 1 = this loop; released at the end
-        auto finishOne = [counter, missing, done] { if (--*counter == 0 && done) done (*missing); };
-        for (auto& c : project.channels)
-        {
-            if (c.type != InstType::Plugin || c.plugin != nullptr || c.missingPlugin.isEmpty()) continue;
-            PluginDescription want, use; MemoryBlock state;
-            if (! parseInstrumentXml (c.missingPlugin, want, state)) continue;
-            if (! findPlugin (want, use)) { missing->addIfNotAlreadyThere (want.name + (want.manufacturerName.isNotEmpty() ? " (" + want.manufacturerName + ")" : String())); continue; }
-            ++*counter;
-            const String key = c.missingPlugin;
-            createPlugin (use, [this, key, state, finishOne] (std::unique_ptr<AudioPluginInstance> inst, const String&)
-            {
-                if (inst != nullptr)
-                {
-                    if (state.getSize() > 0) inst->setStateInformation (state.getData(), (int) state.getSize());
-                    std::shared_ptr<AudioPluginInstance> shared (inst.release());
-                    bool used = false;
-                    {
-                        const ScopedLock sl (project.lock);
-                        for (auto& ch : project.channels)
-                            if (ch.type == InstType::Plugin && ch.plugin == nullptr && ch.missingPlugin == key) { ch.plugin = shared; ch.missingPlugin = {}; used = true; break; }
-                    }
-                    if (used) { engine.rebuildInstruments(); ++changeCounter; sendChangeMessage(); }
-                    else releaseLater (std::move (shared));
-                }
-                finishOne();
-            });
-        }
-        finishOne();
+        if (done) pluginLoadWaiters.push_back (std::move (done));
+        if (pluginLoadBusy) { pluginLoadAgain = true; return; }
+        pluginLoadBusy = true;
+        auto run = std::make_shared<PluginLoadRun>();
+        loadNextChannelPlugin (run);
     }
+    bool isLoadingPlugins() const { return pluginLoadBusy; }
+    static String failedPluginText (const String& name, const String& why) { return name + " - installed, but it didn't start" + (why.isNotEmpty() ? " (" + why + ")" : String()) + ". Double-click its channel to try again."; }
+    // tests replace this to fake a plugin that fails to start
+    std::function<void (const PluginDescription&, std::function<void (std::unique_ptr<AudioPluginInstance>, const String&)>)> createPluginHook;
     // plugins must be destroyed on the message thread, never inside a callback that might still use them
     void releaseLater (std::shared_ptr<AudioPluginInstance> p) { MessageManager::callAsync ([p] {}); }
 
+    struct PluginLoadRun { StringArray missing, done; };
+    bool pluginLoadBusy = false, pluginLoadAgain = false;
+    std::vector<std::function<void (const StringArray&)>> pluginLoadWaiters;
+    std::shared_ptr<int> lifeToken = std::make_shared<int> (0);
+    void finishPluginLoad (std::shared_ptr<PluginLoadRun> run)
+    {
+        if (pluginLoadAgain) { pluginLoadAgain = false; run->done.clear(); loadNextChannelPlugin (run); return; }   // keep what's missing so far
+        pluginLoadBusy = false;
+        auto waiters = std::move (pluginLoadWaiters); pluginLoadWaiters.clear();
+        for (auto& w : waiters) if (w) w (run->missing);
+    }
+    void loadNextChannelPlugin (std::shared_ptr<PluginLoadRun> run)
+    {
+        for (auto& c : project.channels)
+        {
+            if (c.type != InstType::Plugin || c.plugin != nullptr || c.missingPlugin.isEmpty() || run->done.contains (c.missingPlugin)) continue;
+            const String key = c.missingPlugin;
+            run->done.add (key);
+            PluginDescription want, use; MemoryBlock state;
+            if (! parseInstrumentXml (key, want, state)) continue;
+            if (! findPlugin (want, use)) { c.pluginError = "not installed"; run->missing.addIfNotAlreadyThere (want.name + (want.manufacturerName.isNotEmpty() ? " (" + want.manufacturerName + ")" : String())); continue; }
+            c.pluginError = {};
+            startChannelPlugin (run, key, use, state, c.name, 0);
+            return;
+        }
+        finishPluginLoad (run);
+    }
+    void startChannelPlugin (std::shared_ptr<PluginLoadRun> run, const String& key, const PluginDescription& use, const MemoryBlock& state, const String& chanName, int attempt)
+    {
+        std::weak_ptr<int> alive = lifeToken;
+        auto cb = [this, alive, run, key, use, state, chanName, attempt] (std::unique_ptr<AudioPluginInstance> inst, const String& err)
+        {
+            if (alive.expired()) return;
+            if (inst == nullptr && attempt == 0)
+            {
+                // the first start sometimes fails while the plugin's files are still loading: wait a moment, try again
+                Timer::callAfterDelay (400, [this, alive, run, key, use, state, chanName]
+                {
+                    if (! alive.expired()) startChannelPlugin (run, key, use, state, chanName, 1);
+                });
+                return;
+            }
+            if (inst != nullptr)
+            {
+                if (state.getSize() > 0) inst->setStateInformation (state.getData(), (int) state.getSize());
+                std::shared_ptr<AudioPluginInstance> shared (inst.release());
+                bool used = false;
+                {
+                    const ScopedLock sl (project.lock);
+                    for (auto& ch : project.channels)
+                        if (ch.type == InstType::Plugin && ch.plugin == nullptr && ch.missingPlugin == key) { ch.plugin = shared; ch.missingPlugin = {}; ch.pluginError = {}; used = true; break; }
+                }
+                if (used) { engine.rebuildInstruments(); ++changeCounter; sendChangeMessage(); }
+                else releaseLater (std::move (shared));
+                // another channel with the very same plugin + settings gets its own instance
+                for (auto& ch : project.channels) if (ch.type == InstType::Plugin && ch.plugin == nullptr && ch.missingPlugin == key) { run->done.removeString (key); break; }
+            }
+            else
+            {
+                const String why = err.trim().isNotEmpty() ? err.trim() : String ("the plugin returned nothing");
+                for (auto& ch : project.channels) if (ch.missingPlugin == key) ch.pluginError = why;
+                run->missing.addIfNotAlreadyThere (failedPluginText (chanName, why));
+                sendChangeMessage();
+            }
+            loadNextChannelPlugin (run);
+        };
+        if (createPluginHook) createPluginHook (use, cb); else createPlugin (use, cb);
+    }
     static Channel makeSampler (const File& f)
     {
         Channel c; c.type = InstType::Sampler; c.samplePath = f.getFullPathName();

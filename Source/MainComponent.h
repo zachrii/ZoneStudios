@@ -1496,9 +1496,11 @@ private:
         st.engine.position = 0; st.engine.songMode = ! st.project.clips.empty();
         refreshTop();
         playlist.toFront (false);
-        st.loadChannelPlugins ([this, rep] (const StringArray&)
+        st.loadChannelPlugins ([this, rep] (const StringArray& missing)
         {
-            showImportReport ("Imported from FL Studio", rep);
+            auto r = rep;
+            for (auto& m : missing) if (m.contains ("didn't start")) r.notes.add (m);
+            showImportReport ("Imported from FL Studio", r);
         });
     }
     void showImportReport (const String& title, const fl::Report& rep)
@@ -1552,7 +1554,10 @@ private:
     {
         st.loadChannelPlugins ([this] (const StringArray& missing)
         {
-            if (! missing.isEmpty() && st.notify) st.notify ("Instruments not installed on this Mac: " + missing.joinIntoString (", ") + ". Their channels stay in the project (silent) so nothing is lost.");
+            StringArray notInstalled, failed;
+            for (auto& m : missing) (m.contains ("didn't start") ? failed : notInstalled).add (m);
+            if (! notInstalled.isEmpty() && st.notify) st.notify ("Instruments not installed on this Mac: " + notInstalled.joinIntoString (", ") + ". Their channels stay in the project (silent) so nothing is lost.");
+            if (! failed.isEmpty() && st.notify) st.notify (failed.joinIntoString ("\n"));
         });
     }
 

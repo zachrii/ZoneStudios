@@ -391,7 +391,7 @@ public:
         if (! isPositiveAndBelow (channel, (int) st.project.channels.size())) return;
         auto p = st.project.channels[(size_t) channel].plugin;
         if (p == nullptr) return;
-        for (auto* w : windows) if (w->getPlugin() == p.get()) { w->toFront (true); return; }
+        for (auto* w : windows) if (w->getPlugin() == p.get() && w->isOnDesktop()) { w->setVisible (true); w->setMinimised (false); w->toFront (true); return; }
         auto* w = new PluginWindow (p, [this] (PluginWindow* pw) { MessageManager::callAsync ([this, pw] { windows.removeObject (pw); }); });
         w->setName (st.project.channels[(size_t) channel].name + "  -  " + p->getName());
         windows.add (w);
