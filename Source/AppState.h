@@ -306,7 +306,14 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         c.name = f.getFileNameWithoutExtension().upToFirstOccurrenceOf (" (", false, false);
         if (c.name.startsWith ("ZS ")) c.name = c.name.substring (3);
         c.rootNote = f.getFileName().containsIgnoreCase ("808") ? 36 : 60;
-        c.sampler.oneShot = true;
+        c.sampler.setFollowNoteLength (false);
+        if (f.getFileName().containsIgnoreCase ("808"))
+        {
+            // 808s: stop where the note stops, and a new 808 cuts the last one (no overlapping)
+            c.sampler.setFollowNoteLength (true);
+            c.sampler.volEnv.attack = 0.001f; c.sampler.volEnv.hold = 0; c.sampler.volEnv.decay = 0.3f; c.sampler.volEnv.sustain = 1.0f; c.sampler.volEnv.release = 0.06f;
+            c.sampler.cutItself = true;
+        }
         return c;
     }
 

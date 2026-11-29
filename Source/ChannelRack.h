@@ -67,7 +67,7 @@ public:
             revB.setButtonText ("REVERSE"); shotB.setButtonText ("ONE-SHOT");
             revB.setToggleState (c.sampler.reverse, dontSendNotification); shotB.setToggleState (c.sampler.oneShot, dontSendNotification);
             revB.onClick = [this] { sampler ([this] (SamplerParams& sp) { sp.reverse = revB.getToggleState(); }); };
-            shotB.onClick = [this] { sampler ([this] (SamplerParams& sp) { sp.oneShot = shotB.getToggleState(); }); };
+            shotB.onClick = [this] { sampler ([this] (SamplerParams& sp) { sp.setFollowNoteLength (! shotB.getToggleState()); }); };
             knob ("PITCH", -24, 24, c.sampler.pitch, [this] (float v) { sampler ([v] (SamplerParams& sp) { sp.pitch = v; }); }, 0, 1, true);
             knob ("ROOT", 24, 96, (float) c.rootNote, [this] (float v) { st.edit ([&] (Project& p) { setRoot (p, (int) v); }, true); }, 0, 1);
         }

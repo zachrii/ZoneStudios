@@ -329,7 +329,14 @@ struct Plugin
 
 // ================================================================================================ model
 struct NoteRec { uint32 pos = 0, len = 0; int channel = 0, key = 60; float vel = 0.78f, pan = 0, fine = 0, modX = 0.5f, modY = 0; };
-struct Channel { int iid = 0, type = 0, insert = 0; String name, sample; float vol = 0.78f, pan = 0; Plugin plugin; };
+// FL channel envelope (event 218, five per channel: panning, volume, mod X, mod Y, pitch). Times are FL's raw 100..65536.
+struct Envelope { bool valid = false, enabled = false; int32 predelay = 0, attack = 0, hold = 0, decay = 0, sustain = 128, release = 0, amount = 128, attackTension = 0, decayTension = 0, releaseTension = 0; };
+struct Channel
+{
+    int iid = 0, type = 0, insert = 0; String name, sample; float vol = 0.78f, pan = 0; Plugin plugin;
+    Envelope envs[5]; int envCount = 0;
+    int cutSelf = 0, cutBy = 0;       // FL "cut" groups: equal and non-zero = cuts itself
+};
 struct Pattern { int iid = 0; String name; Colour colour; bool hasColour = false; std::vector<NoteRec> notes; };
 struct Item { uint32 pos = 0, len = 0; int pattern = -1, channel = -1, track = 0; float startMs = -1, endMs = -1; bool muted = false; };
 struct Slot { int index = 0; Plugin plugin; bool enabled = true; float mix = 1.0f; };
@@ -400,6 +407,17 @@ inline bool read (const MemoryBlock& mb, Project& out, String& error)
             case 21: if (ctx == InChannel && ch) ch->type = (int) e.value; break;
             case 104: if (ctx == InChannel && ch) ch->insert = (int) e.value; break;
             case 196: if (ctx == InChannel && ch) ch->sample = text (e, f); break;
+            case 218:
+                if (ctx == InChannel && ch && n >= 36 && ch->envCount < 5)
+                {
+                    auto& en = ch->envs[ch->envCount++];
+                    auto i32 = [&] (int off) { return (size_t) off + 4 <= (size_t) n ? (int32) u32 (d + off) : 0; };
+                    en.valid = true; en.enabled = i32 (4) != 0;
+                    en.predelay = i32 (8); en.attack = i32 (12); en.hold = i32 (16); en.decay = i32 (20); en.sustain = i32 (24); en.release = i32 (28); en.amount = i32 (32);
+                    en.attackTension = i32 (56); en.decayTension = i32 (60); en.releaseTension = i32 (64);
+                }
+                break;
+            case 132: if (ctx == InChannel && ch) { ch->cutSelf = (int) (e.value & 0xffff); ch->cutBy = (int) ((e.value >> 16) & 0xffff); } break;
             case 219:
                 if (ctx == InChannel && ch && n >= 8) { ch->pan = jlimit (-1.0f, 1.0f, ((float) u32 (d) - 6400.0f) / 6400.0f); ch->vol = jlimit (0.0f, 1.0f, (float) u32 (d + 4) / 12800.0f); }
                 break;
@@ -709,6 +727,31 @@ inline void applyInsert (AppState& st, int t, const Insert& in, bool withLevels,
     }
 }
 
+// FL envelope times are 100..65536 on a curved knob; this maps them onto seconds (close to FL's knob, not exact)
+inline float envSeconds (int32 raw, float maxSeconds)
+{
+    const float x = jlimit (0.0f, 1.0f, (float) (raw - 100) / (65536.0f - 100.0f));
+    return jmin (maxSeconds, 20.0f * x * x * x);          // FL's knob is strongly curved: a small turn is a few ms
+}
+// FL sampler settings that decide how a sound plays: the volume envelope (on = stops at note end) and cut itself
+inline void applySamplerSettings (const Channel& c, SamplerParams& sp)
+{
+    const auto& v = c.envs[1];                                 // the volume envelope
+    if (v.valid && v.enabled)
+    {
+        sp.setFollowNoteLength (true);
+        sp.volEnv.delay = envSeconds (v.predelay, 2); sp.volEnv.attack = envSeconds (v.attack, 5);
+        sp.volEnv.hold = envSeconds (v.hold, 10); sp.volEnv.decay = envSeconds (v.decay, 10);
+        sp.volEnv.sustain = jlimit (0.0f, 1.0f, (float) v.sustain / 128.0f); sp.volEnv.release = jmax (0.003f, envSeconds (v.release, 10));
+        sp.volEnv.attackCurve = jlimit (-1.0f, 1.0f, (float) v.attackTension / 128.0f);
+        sp.volEnv.decayCurve = jlimit (-1.0f, 1.0f, (float) v.decayTension / 128.0f);
+        sp.volEnv.releaseCurve = jlimit (-1.0f, 1.0f, (float) v.releaseTension / 128.0f);
+    }
+    else if (v.valid) sp.setFollowNoteLength (false);
+    if (c.cutSelf > 0 && c.cutSelf == c.cutBy) sp.cutItself = true;
+    if (c.cutBy > 0) sp.chokeGroup = jlimit (0, 16, c.cutBy);      // channels FL cuts together share a choke group
+}
+
 // one FL channel -> a Zone channel (instrument plugins are loaded afterwards by loadChannelPlugins)
 inline bool makeChannel (AppState& st, const Channel& c, zs::Channel& out, Report& rep, SampleFinder* finder = nullptr)
 {
@@ -723,6 +766,7 @@ inline bool makeChannel (AppState& st, const Channel& c, zs::Channel& out, Repor
         }
         if (c.name.isNotEmpty()) out.name = c.name;
         if (c.sample.isNotEmpty() && ! f.existsAsFile()) rep.missingSamples.addIfNotAlreadyThere (out.name + "  (" + c.sample + ")");
+        applySamplerSettings (c, out.sampler);
     }
     else if (c.type == 2)
     {

@@ -197,7 +197,7 @@ public:
         g.setColour (col::dim); g.setFont (zfont (10, true));
         const char* names[] = { "DELAY", "ATTACK", "HOLD", "DECAY / SUSTAIN", "RELEASE" };
         if (hover >= 0 || drag >= 0) g.drawText (names[drag >= 0 ? drag : hover], getLocalBounds().reduced (8, 4), Justification::topLeft);
-        g.drawText (unitLabel + (p.on ? String() : "  (OFF)"), getLocalBounds().reduced (8, 4), Justification::topRight);
+        g.drawText (unitLabel + (p.on ? String() : "  (OFF - drag a point to switch it on)"), getLocalBounds().reduced (8, 4), Justification::topRight);
     }
 
     void mouseMove (const MouseEvent& e) override { const int h = hit (e.position); if (h != hover) { hover = h; repaint(); } }
@@ -330,7 +330,7 @@ public:
         for (auto* t : { &revB, &shotB, &onB, &rtB, &cutB, &invB, &swapB, &declickB }) addAndMakeVisible (t);
         revB.setButtonText ("REVERSE"); shotB.setButtonText ("ONE-SHOT"); onB.setButtonText ("ON"); rtB.setButtonText ("RETRIGGER");
         cutB.setButtonText ("CUT ITSELF"); invB.setButtonText ("POLARITY"); swapB.setButtonText ("SWAP L/R"); declickB.setButtonText ("DECLICK");
-        setHelp (shotB, "On: the whole sound plays, note length doesn't matter. Off: releasing the note starts the release");
+        setHelp (shotB, "On: the whole sound plays, note length doesn't matter. Off: the note's end starts the release (same as switching the volume envelope ON, like FL Studio)");
         setHelp (cutB, "A new note stops the previous one (classic 808 behaviour)");
         setHelp (invB, "Flip the polarity (phase) of the sample");
         setHelp (declickB, "Tiny fades at the start, end and when notes are cut, so nothing clicks");
@@ -359,7 +359,7 @@ public:
         wave.onDragStart = [this] { st.checkpoint(); };
         wave.onPreview = [this] { preview(); };
         addAndMakeVisible (graph);
-        graph.change = [this] (std::function<void (EnvParams&)> fn) { apply ([this, fn] (SamplerParams& p) { fn (envFor (p, tab)); }); refreshValues(); };
+        graph.change = [this] (std::function<void (EnvParams&)> fn) { apply ([this, fn] (SamplerParams& p) { fn (envFor (p, tab)); if (tab == 0) p.setFollowNoteLength (p.volEnv.on); }); switchOnWhenEdited(); refreshValues(); };
         graph.onDragStart = [this] { st.checkpoint(); };
         graph.env = [this] () -> EnvParams& { return envFor (sp(), tab); };
         addChildComponent (lfoView);
@@ -384,12 +384,13 @@ public:
         };
         toggle (revB, [] (SamplerParams& p) -> bool& { return p.reverse; });
         toggle (shotB, [] (SamplerParams& p) -> bool& { return p.oneShot; });
+        shotB.onClick = [this] { st.checkpoint(); const bool v = shotB.getToggleState(); apply ([v] (SamplerParams& p) { p.setFollowNoteLength (! v); }); refreshAll(); };
         toggle (cutB, [] (SamplerParams& p) -> bool& { return p.cutItself; });
         toggle (invB, [] (SamplerParams& p) -> bool& { return p.invert; });
         toggle (swapB, [] (SamplerParams& p) -> bool& { return p.swapLR; });
         toggle (declickB, [] (SamplerParams& p) -> bool& { return p.declick; });
         toggle (rtB, [] (SamplerParams& p) -> bool& { return p.lfo.retrigger; });
-        onB.onClick = [this] { st.checkpoint(); const bool v = onB.getToggleState(); apply ([this, v] (SamplerParams& p) { if (tab == 3) p.lfo.on = v; else envFor (p, tab).on = v; }); };
+        onB.onClick = [this] { st.checkpoint(); const bool v = onB.getToggleState(); apply ([this, v] (SamplerParams& p) { if (tab == 3) p.lfo.on = v; else if (tab == 0) p.setFollowNoteLength (v); else envFor (p, tab).on = v; }); refreshAll(); };
         box (loopBox, [] (SamplerParams& p) -> int& { return p.loop; });
         box (voiceBox, [] (SamplerParams& p) -> int& { return p.voiceMode; });
         box (filterBox, [] (SamplerParams& p) -> int& { return p.filterType; });
@@ -562,10 +563,10 @@ private:
         for (auto* c : std::initializer_list<Component*> { &waveBox, &syncBox, &destBox, &rtB }) c->setVisible (t == 3);
         if (t < 3)
         {
-            graph.unitLabel = t == 0 ? "VOLUME" : t == 1 ? "PITCH (amount in semitones)" : "FILTER CUTOFF (amount in octaves)";
+            graph.unitLabel = t == 0 ? "VOLUME (on = stops where the note stops)" : t == 1 ? "PITCH (amount in semitones)" : "FILTER CUTOFF (amount in octaves)";
             envKnob ("DELAY", 0, 2, [] (EnvParams& e) -> float& { return e.delay; }, 0.2f);
             envKnob ("ATTACK", 0, 5, [] (EnvParams& e) -> float& { return e.attack; }, 0.2f);
-            envKnob ("HOLD", 0, 5, [] (EnvParams& e) -> float& { return e.hold; }, 0.2f);
+            envKnob ("HOLD", 0, 10, [] (EnvParams& e) -> float& { return e.hold; }, 0.4f);
             envKnob ("DECAY", 0, 10, [] (EnvParams& e) -> float& { return e.decay; }, 0.5f);
             envKnob ("SUSTAIN", 0, 1, [] (EnvParams& e) -> float& { return e.sustain; });
             envKnob ("RELEASE", 0, 10, [] (EnvParams& e) -> float& { return e.release; }, 0.5f);
@@ -587,10 +588,18 @@ private:
         refreshAll();
         resized();
     }
+    // shaping an envelope that is switched off would do nothing, so editing it switches it on (and says so)
+    void switchOnWhenEdited()
+    {
+        if (tab > 2 || envFor (sp(), tab).on) return;
+        apply ([this] (SamplerParams& p) { if (tab == 0) p.setFollowNoteLength (true); else envFor (p, tab).on = true; });
+        refreshAll();
+        if (st.notify) st.notify (tab == 0 ? "Volume envelope switched on: the sound now stops where the note stops (like FL Studio)." : "Envelope switched on.");
+    }
     void envKnob (const String& name, float lo, float hi, std::function<float& (EnvParams&)> ref, float skew = 0, float interval = 0, bool bip = false)
     {
         const int t = tab;
-        addKnob (tabKnobs, name, lo, hi, ref (envFor (sp(), t)), [this, ref, t] (float v) { apply ([&] (SamplerParams& p) { ref (envFor (p, t)) = v; }); }, skew, interval, bip,
+        addKnob (tabKnobs, name, lo, hi, ref (envFor (sp(), t)), [this, ref, t] (float v) { apply ([&] (SamplerParams& p) { ref (envFor (p, t)) = v; }); switchOnWhenEdited(); }, skew, interval, bip,
                  [this, ref, t] { return ref (envFor (sp(), t)); });
     }
     void lfoKnob (const String& name, float lo, float hi, std::function<float& (LfoParams&)> ref, float skew = 0)

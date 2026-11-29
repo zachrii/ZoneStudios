@@ -50,7 +50,7 @@ int main()
     {
         auto s = std::make_unique<SamplerInstrument>();
         s->prepare (SR); s->setSample (smp, SR, 33);
-        SamplerParams p; p.oneShot = false; p.volEnv.attack = 0.001f; p.volEnv.decay = 0; p.volEnv.sustain = 1; p.volEnv.release = 0.05f;
+        SamplerParams p; p.setFollowNoteLength (true); p.volEnv.attack = 0.001f; p.volEnv.decay = 0; p.volEnv.sustain = 1; p.volEnv.release = 0.05f;
         if (f) f (p);
         s->setParams (p);
         return s;
@@ -82,14 +82,14 @@ int main()
         check (s->activeVoices() == 0, "voice is freed after release");
     }
     { // one-shot ignores note-off, region start/end
-        auto s = make ([] (SamplerParams& p) { p.oneShot = true; p.end = 0.25f; });
+        auto s = make ([] (SamplerParams& p) { p.setFollowNoteLength (false); p.end = 0.25f; });
         s->noteOn (33, 1.0f); auto o = run (*s, (int) (SR * 2), [&] (int pos) { if (pos == 2560) s->noteOff (33); });
         check (rms (o.l, 0.3, 0.7) > 0.3f, "one-shot keeps playing after note-off");
         check (rms (o.l, 0.76, 0.9) < 1e-4f, "sample end at 25% stops it at 0.75 s");
         check (maxJump (o.l) < 0.05f, "no click at the end (declick)");
     }
     { // reverse
-        auto s = make ([] (SamplerParams& p) { p.reverse = true; p.oneShot = true; });
+        auto s = make ([] (SamplerParams& p) { p.reverse = true; p.setFollowNoteLength (false); });
         s->noteOn (33, 1.0f); auto o = run (*s, (int) (SR * 3.2));
         check (rms (o.l, 0.1, 2.8) > 0.3f && rms (o.l, 3.05, 3.2) < 1e-4f, "reverse plays the whole sample backwards and ends");
     }
@@ -105,7 +105,7 @@ int main()
         auto noise = std::make_shared<AudioBuffer<float>> (2, (int) SR * 2);
         Random rnd (7); for (int i = 0; i < noise->getNumSamples(); ++i) { const float v = rnd.nextFloat() * 2 - 1; noise->setSample (0, i, v * 0.5f); noise->setSample (1, i, v * 0.5f); }
         auto s = std::make_unique<SamplerInstrument>(); s->prepare (SR); s->setSample (noise, SR, 60);
-        SamplerParams p; p.oneShot = true; s->setParams (p); s->noteOn (60, 1.0f); auto open = run (*s, (int) SR);
+        SamplerParams p; p.setFollowNoteLength (false); s->setParams (p); s->noteOn (60, 1.0f); auto open = run (*s, (int) SR);
         p.filterType = SamplerParams::LowPass; p.cutoff = 200; s->setParams (p); s->noteOn (60, 1.0f); auto closed = run (*s, (int) SR);
         check (rms (closed.l, 0.2, 0.8) < rms (open.l, 0.2, 0.8) * 0.3f, "low-pass at 200 Hz removes most of the noise");
         p.filterEnv.on = true; p.filterEnv.amount = 6; p.filterEnv.attack = 0; p.filterEnv.decay = 0.3f; p.filterEnv.sustain = 0;
@@ -152,7 +152,7 @@ int main()
         st.edit ([&] (Project& p)
         {
             p.channels.clear();
-            for (int k = 0; k < 2; ++k) { Channel c; c.type = InstType::Sampler; c.name = k == 0 ? "open" : "closed"; c.sampler.chokeGroup = 1; c.sampler.oneShot = true; p.channels.push_back (c); }
+            for (int k = 0; k < 2; ++k) { Channel c; c.type = InstType::Sampler; c.name = k == 0 ? "open" : "closed"; c.sampler.chokeGroup = 1; c.sampler.setFollowNoteLength (false); p.channels.push_back (c); }
         }, true);
         st.engine.sampleRate = SR; st.engine.rebuildInstruments();
         for (auto* in : { st.engine.instruments[0].get(), st.engine.instruments[1].get() }) { auto* s = dynamic_cast<SamplerInstrument*> (in); s->prepare (SR); s->setSample (smp, SR, 60); }
@@ -177,7 +177,7 @@ int main()
         check (std::abs (r.volEnv.attack - 0.2f) < 1e-6 && std::abs (r.volEnv.release - 0.7f) < 1e-6 && r.pitch == 5 && ! r.oneShot, "projects from 2.1 open with their sampler settings");
     }
     { // CPU: 64 voices, filter + LFO + envelopes
-        auto s = make ([] (SamplerParams& p) { p.maxVoices = 64; p.filterType = 1; p.filterEnv.on = true; p.pitchEnv.on = true; p.lfo.on = true; p.oneShot = true; });
+        auto s = make ([] (SamplerParams& p) { p.maxVoices = 64; p.filterType = 1; p.filterEnv.on = true; p.pitchEnv.on = true; p.lfo.on = true; p.setFollowNoteLength (false); });
         for (int k = 0; k < 64; ++k) s->noteOn (20 + k, 0.8f);
         const auto t0 = Time::getMillisecondCounterHiRes();
         run (*s, (int) SR);

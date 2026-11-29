@@ -206,7 +206,9 @@ struct SamplerParams
 
     SamplerParams()
     {
-        volEnv.decay = 0.3f; volEnv.sustain = 1.0f;
+        // like FL Studio: with the volume envelope OFF a sound plays to its end (one-shot);
+        // switching it ON makes the note length matter (note-off starts the release)
+        volEnv.on = false; volEnv.decay = 0.3f; volEnv.sustain = 1.0f;
         pitchEnv.on = false; pitchEnv.attack = 0; pitchEnv.decay = 0.08f; pitchEnv.sustain = 0; pitchEnv.release = 0.05f; pitchEnv.amount = 12;
         filterEnv.on = false; filterEnv.attack = 0.002f; filterEnv.decay = 0.25f; filterEnv.sustain = 0.3f; filterEnv.release = 0.2f; filterEnv.amount = 3;
     }
@@ -217,7 +219,7 @@ struct SamplerParams
     void write (XmlElement& parent) const
     {
         auto* e = parent.createNewChildElement ("Sampler");
-        e->setAttribute ("v", 2);
+        e->setAttribute ("v", 3);
         e->setAttribute ("fine", fine); e->setAttribute ("gain", gainDb); e->setAttribute ("width", width); e->setAttribute ("inv", invert); e->setAttribute ("swap", swapLR);
         e->setAttribute ("st", start); e->setAttribute ("en", end); e->setAttribute ("loop", loop); e->setAttribute ("ls", loopStart); e->setAttribute ("le", loopEnd);
         e->setAttribute ("xf", crossfade); e->setAttribute ("dc", declick);
@@ -248,7 +250,12 @@ struct SamplerParams
         if (auto* x = e->getChildByName ("PitchEnv")) pitchEnv.read (*x);
         if (auto* x = e->getChildByName ("FilterEnv")) filterEnv.read (*x);
         if (auto* x = e->getChildByName ("Lfo")) lfo.read (*x);
+        // v3: one switch, as in FL Studio. Older files: ONE-SHOT decided note length and the envelope was always on
+        if (e->getIntAttribute ("v", 2) >= 3) oneShot = ! volEnv.on;
+        else volEnv.on = ! oneShot;
     }
+    // volume envelope on = the note length matters (FL Studio behaviour); off = plays to the end
+    void setFollowNoteLength (bool follow) { volEnv.on = follow; oneShot = ! follow; }
     // the 2.1 attributes on a channel element (still written, so older versions open new projects)
     void writeLegacy (XmlElement& e) const
     {
@@ -261,6 +268,7 @@ struct SamplerParams
         *this = SamplerParams();
         volEnv.attack = (float) e.getDoubleAttribute ("sa", 0.001); volEnv.release = (float) e.getDoubleAttribute ("sr", 0.05);
         pitch = (float) e.getDoubleAttribute ("sp"); reverse = e.getBoolAttribute ("srev"); oneShot = e.getBoolAttribute ("sone", true);
+        volEnv.on = ! oneShot;          // 2.1 files have no Sampler element: their ONE-SHOT flag decides
         read (e);
     }
 };

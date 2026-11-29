@@ -539,7 +539,7 @@ public:
             for (auto& v : voices) if (v.active && ! v.fadingOut && v.note == pitch) { v.note = held.back(); v.targetNote = (float) held.back(); v.glideRate = glideRate(); }
             return;
         }
-        if (params.oneShot) return;
+        if (! params.volEnv.on) return;          // envelope off = one-shot: the sound plays to its end
         for (auto& v : voices) if (v.active && ! v.released && v.note == pitch) { v.released = true; v.vol.release(); v.pit.release(); v.flt.release(); }
     }
     void allOff() override { for (auto& v : voices) v.active = false; held.clear(); for (auto& l : layers) l.inst->allOff(); }
@@ -622,6 +622,8 @@ public:
                 if (v.released && ! P.volEnv.on && ! v.fadingOut) fadeOut (v, 0.003f);       // no envelope: a note-off just ends it (cleanly)
                 if (v.fadingOut) { amp *= v.fade; v.fade -= v.fadeStep; if (v.fade <= 0) { v.active = false; break; } }
                 if (v.released && P.volEnv.on && ! v.vol.active()) { v.active = false; break; }
+                // envelope ran down to a zero sustain (e.g. hold up, decay / sustain down): the sound is over
+                if (P.volEnv.on && P.volEnv.amount >= 0.999f && P.volEnv.sustain <= 0.0001f && v.vol.stage == ZEnvelope::Sustain && ! v.fadingOut) fadeOut (v, 0.003f);
                 // ---- stereo
                 if (P.swapLR) std::swap (sl, sr2);
                 if (P.invert) { sl = -sl; sr2 = -sr2; }
