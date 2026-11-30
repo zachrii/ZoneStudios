@@ -24,7 +24,7 @@
              dest="0" rt="1"/>
       </Sampler>
     </Channel>
-    <Channel name="808" type="2" drum="0" preset="0" sample="/home/claude/zonestudios/website/src/practice/Samples/ZS Scale 808 (C1).wav"
+    <Channel name="808" type="2" drum="0" preset="0" sample="/Zone Studios/practice/Samples/ZS Scale 808 (C1).wav"
              volume="0.800000011920929" pan="0.0" mute="0" mixer="2" root="36"
              colour="ffff7a2e" wave="0" a="0.004999999888241291" d="0.25"
              s="0.699999988079071" r="0.25" cut="6000.0" res="0.2000000029802322"
