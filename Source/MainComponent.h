@@ -489,8 +489,8 @@ public:
         addChildComponent (start);
         start.onTemplate = [this] (const String& n) { newFromTemplate (n); };
         start.onOpen = [this] { start.setVisible (false); openProject(); };
-        start.onTutorial = [this] { newFromTemplate ("Empty"); startLesson (0); };
-        start.onLoopStarter = [this] { newFromTemplate ("Empty"); loopPanel.showAt (defaultRect (3)); loopStarter.roll(); };
+        start.onTutorial = [this] { newFromTemplate ("Empty", [this] { startLesson (0); }); };
+        start.onLoopStarter = [this] { newFromTemplate ("Empty", [this] { loopPanel.showAt (defaultRect (3)); loopStarter.roll(); }); };
         start.onRecent = [this] (const File& f) { openFile (f); };
         start.onLiveSession = [this] { start.setVisible (false); livePanel.showAt (defaultRect (7)); };
         browser.onPresetFile = [this] (const File& f) { openPresetFile (f); };
@@ -520,7 +520,7 @@ public:
                 {
                     AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, "Recover your work?",
                         "Zone Studios didn't close properly last time. Do you want to open the autosave from " + autosaveFile().getLastModificationTime().toString (true, true) + "?",
-                        "Recover", "No thanks", nullptr, ModalCallbackFunction::create ([this] (int r) { if (r == 1) { openFile (autosaveFile()); st.dirty = true; } }));
+                        "Recover", "No thanks", nullptr, ModalCallbackFunction::create ([this] (int r) { if (r == 1) { const ScopedValueSetter<bool> svs (replaceConfirmed, true); openFile (autosaveFile()); st.dirty = true; } }));
                 });
         }
         addKeyListener (this);
@@ -1661,9 +1661,9 @@ private:
 
     // ------------------------------------------------------------ files
     void closePluginWindows() { mixer.closeAllEditors(); }
-    void newFromTemplate (const String& name)
+    void newFromTemplate (const String& name, std::function<void()> then = nullptr)
     {
-        if (! confirmSessionReplace ([this, name] { newFromTemplate (name); })) return;
+        if (! confirmSessionReplace ([this, name, then] { newFromTemplate (name, then); })) return;
         if (name.startsWith ("file:"))
         {
             const File f (name.fromFirstOccurrenceOf ("file:", false, false));
@@ -1676,6 +1676,7 @@ private:
                 if (st.notify) st.notify ("New project from your template \"" + f.getFileNameWithoutExtension() + "\".");
                 refreshTop();
             }
+            if (then) then();
             return;
         }
         st.engine.stop();
@@ -1685,13 +1686,16 @@ private:
         start.setVisible (false);
         rackPanel.showAt (defaultRect (0));
         refreshTop();
+        if (then) then();
     }
+    void saveFailed() { messageBox (MessageBoxIconType::WarningIcon, "Your project was NOT saved", "Something couldn't be written, maybe because the disk is full or the folder is read-only. Your last saved version is untouched. Free some space or use Save As to pick another folder."); }
     void saveProject (bool saveAs, std::function<void (bool)> then = nullptr)
     {
         if (st.project.file != File() && ! saveAs)
         {
             const bool ok = ProjectIO::save (st, st.project.file);
-            if (st.notify) st.notify (ok ? "Saved " + st.project.file.getFileName() + " (backup kept in Backup/)" : "Couldn't save!");
+            if (! ok) saveFailed();
+            else if (st.notify) st.notify ("Saved " + st.project.file.getFileName() + " (backup kept in Backup/)");
             repaint(); if (then) then (ok);
             return;
         }
@@ -1701,7 +1705,8 @@ private:
             auto f = fc.getResult();
             if (f == File()) { if (then) then (false); return; }
             const bool ok = ProjectIO::save (st, f.withFileExtension ("zsp"));
-            if (st.notify) st.notify (ok ? "Saved " + f.getFileName() : "Couldn't save!");
+            if (! ok) saveFailed();
+            else if (st.notify) st.notify ("Saved " + f.getFileName());
             repaint(); if (then) then (ok);
         });
     }
@@ -1713,7 +1718,22 @@ private:
     // in a live session, opening another project replaces it for everyone - ask first
     bool confirmSessionReplace (std::function<void()> go)
     {
-        if (! collab.inSession() || replaceConfirmed) return true;
+        if (replaceConfirmed) return true;
+        if (! collab.inSession())
+        {
+            // no application object = the tests, which drive this without anyone there to answer
+            if (! st.dirty || JUCEApplicationBase::getInstance() == nullptr) return true;
+            AlertWindow::showYesNoCancelBox (MessageBoxIconType::QuestionIcon, "Save this project first?",
+                                             "\"" + st.project.name + "\" has changes that aren't saved. They will be lost if you don't save.", "Save", "Don't Save", "Cancel", nullptr,
+                                             ModalCallbackFunction::create ([sp = Component::SafePointer<MainComponent> (this), go] (int r)
+            {
+                if (sp == nullptr || r == 0) return;
+                auto proceed = [sp, go] { if (sp != nullptr) { const ScopedValueSetter<bool> svs (sp->replaceConfirmed, true); go(); } };
+                if (r == 2) proceed();
+                else sp->saveAndThen ([proceed] (bool ok) { if (ok) proceed(); });
+            }));
+            return false;
+        }
         AlertWindow::showOkCancelBox (MessageBoxIconType::QuestionIcon, "You're in a live session",
                                       "Opening another project replaces the session's project for everyone in it. Leave the session first if you only want to open it for yourself.",
                                       "Replace for everyone", "Cancel", nullptr,

@@ -243,6 +243,32 @@ inline bool convertState (const Wrapper& w, const PluginDescription& target, Mem
     if (w.isAU() && target.pluginFormatName == "AudioUnit") return auStateToJuce (w.state, out);
     // saved with the AU in FL, only the VST3 here: exact for plugins that keep VST3 states in their AU (Serum 2...)
     if (w.isAU() && target.pluginFormatName == "VST3") { MemoryBlock au; return auStateToJuce (w.state, au) && pstate::auToVst3 (au, out); }
+    // VST2 / CLAP in FL, VST3 here. Only for plugins checked with the real plugin: they keep the same block of settings in every format.
+    if (target.pluginFormatName == "VST3" && (w.formatName() == "VST" || w.formatName() == "CLAP"))
+    {
+        const auto* d = static_cast<const uint8*> (w.state.getData());
+        size_t n = w.state.getSize(), skip = 4;
+        if (w.formatName() == "VST")
+        {
+            if (n <= 21 || d[4] != 0x0d) return false;                  // no chunk: only a list of knob values
+            skip = 21; n = jmin (n, skip + (size_t) ByteOrder::littleEndianInt (d + 9));
+        }
+        if (n <= skip + 8) return false;
+        MemoryBlock comp;
+        auto starts = [&] (const char* magic) { return std::memcmp (d + skip, magic, std::strlen (magic)) == 0; };
+        if (((target.name == "Pro-Q 3" || target.name == "Pro-Q 4") && starts ("FFBS")) || (target.name == "ShaperBox 3" && starts ("#zip#"))) comp.append (d + skip, n - skip);
+        else if (target.name == "Fresh Air" && w.formatName() == "VST")
+        {
+            uint8 head[8]; std::memset (head, 0, 8); head[0] = 1;
+            const auto len = (uint32) (n - skip); for (int i = 0; i < 4; ++i) head[4 + i] = (uint8) (len >> (8 * i));
+            comp.append (head, 8); comp.append (d + skip, n - skip);
+        }
+        else return false;
+        XmlElement state ("VST3PluginState");
+        state.createNewChildElement ("IComponent")->addTextElement (comp.toBase64Encoding());
+        AudioProcessor::copyXmlToBinary (state, out);
+        return true;
+    }
     return false;
 }
 
@@ -266,7 +292,13 @@ inline PluginDescription describe (const Wrapper& w, const String& displayName)
     d.manufacturerName = w.vendor;
     d.pluginFormatName = w.formatName();
     d.fileOrIdentifier = w.path;
-    if (w.isVST3()) vst3Ids (w.guid, d.uniqueId, d.deprecatedUid);
+    if (w.isVST3() && w.guid.getSize() == 16)
+    {
+        // FL stores the id the Windows way round (first 4, 2 and 2 bytes reversed)
+        auto id = w.guid; auto* b = static_cast<uint8*> (id.getData());
+        std::swap (b[0], b[3]); std::swap (b[1], b[2]); std::swap (b[4], b[5]); std::swap (b[6], b[7]);
+        vst3Ids (id, d.uniqueId, d.deprecatedUid);
+    }
     return d;
 }
 
@@ -274,6 +306,11 @@ inline PluginDescription describe (const Wrapper& w, const String& displayName)
 inline String zoneEffectFor (const String& internalName)
 {
     const auto n = internalName.toLowerCase();
+    if (n.contains ("parametric eq 2")) return "eq7";
+    if (n == "fruity compressor") return "comp2";
+    if (n == "soundgoodizer" || n == "maximus") return "max";
+    if (n == "fruity delay 2") return "delay2";
+    if (n == "fruity stereo enhancer") return "stereo";
     if (n.contains ("parametric eq") || n.contains ("fruity eq") || n == "fruity 7 band equalizer") return "eq";
     if (n.contains ("multiband")) return "multicomp";
     if (n.contains ("limiter") || n.contains ("maximus") || n.contains ("soundgoodizer")) return "limiter";
@@ -286,7 +323,8 @@ inline String zoneEffectFor (const String& internalName)
     if (n.contains ("stereo") || n.contains ("spreader")) return "spreader";
     if (n.contains ("soft clipper") || n.contains ("clipper")) return "softclip";
     if (n.contains ("dist") || n.contains ("waveshaper") || n.contains ("overdrive") || n.contains ("squeeze") || n.contains ("bit") || n.contains ("hardcore")) return "venom";
-    if (n.contains ("filter") || n.contains ("philter") || n.contains ("effector")) return "filter";
+    if (n.contains ("philter") || n.contains ("effector")) return {};      // many filters and shapes in one: a plain low-pass in its place muffles the track, so it is left out and reported
+    if (n.contains ("filter")) return "filter";
     if (n.contains ("pan")) return "autopan";
     if (n.contains ("pitch shift") || n.contains ("pitcher") || n.contains ("newtone") || n.contains ("vocodex")) return "pitchshift";
     if (n.contains ("gross beat") || n.contains ("gate")) return "coiltime";
@@ -331,23 +369,25 @@ struct Plugin
 };
 
 // ================================================================================================ model
-struct NoteRec { uint32 pos = 0, len = 0; int channel = 0, key = 60; float vel = 0.78f, pan = 0, fine = 0, modX = 0.5f, modY = 0; };
+struct NoteRec { uint32 pos = 0, len = 0; int channel = 0, key = 60; float vel = 0.78f, pan = 0, fine = 0, modX = 0.5f, modY = 0; bool slide = false; };
 // FL channel envelope (event 218, five per channel: panning, volume, mod X, mod Y, pitch). Times are FL's raw 100..65536.
 struct Envelope { bool valid = false, enabled = false; int32 predelay = 0, attack = 0, hold = 0, decay = 0, sustain = 128, release = 0, amount = 128, attackTension = 0, decayTension = 0, releaseTension = 0; };
 struct Channel
 {
     int iid = 0, type = 0, insert = 0; String name, sample; float vol = 0.78f, pan = 0; Plugin plugin;
     Envelope envs[5]; int envCount = 0;
+    int rootNote = 60, pitchCents = 0;   // FL leaves the root out of the file when it is C5 (60)
     int cutSelf = 0, cutBy = 0;       // FL "cut" groups: equal and non-zero = cuts itself
 };
 struct Pattern { int iid = 0; String name; Colour colour; bool hasColour = false; std::vector<NoteRec> notes; };
-struct Item { uint32 pos = 0, len = 0; int pattern = -1, channel = -1, track = 0; float startMs = -1, endMs = -1; bool muted = false; };
+struct Item { uint32 pos = 0, len = 0; int pattern = -1, channel = -1, track = 0; float startMs = -1, endMs = -1; int startTicks = 0; bool muted = false; };
 struct Slot { int index = 0; Plugin plugin; bool enabled = true; float mix = 1.0f; };
 struct Insert
 {
     int index = 0; String name; Colour colour; bool hasColour = false;
     std::vector<int> routes;
-    float vol = 1.0f, pan = 0.0f; bool hasLevels = false;
+    float vol = 1.0f, pan = 0.0f, width = 1.0f; bool hasLevels = false;
+    std::array<float, 3> eqGain {}, eqFreq { 90.0f, 658.0f, 7176.0f };      // the 3-band EQ built into every FL insert
     std::vector<Slot> slots;
 };
 struct Project
@@ -420,9 +460,10 @@ inline bool read (const MemoryBlock& mb, Project& out, String& error)
                     en.attackTension = i32 (56); en.decayTension = i32 (60); en.releaseTension = i32 (64);
                 }
                 break;
+            case 135: if (ctx == InChannel && ch) ch->rootNote = jlimit (0, 127, (int) e.value); break;
             case 132: if (ctx == InChannel && ch) { ch->cutSelf = (int) (e.value & 0xffff); ch->cutBy = (int) ((e.value >> 16) & 0xffff); } break;
             case 219:
-                if (ctx == InChannel && ch && n >= 8) { ch->pan = jlimit (-1.0f, 1.0f, ((float) u32 (d) - 6400.0f) / 6400.0f); ch->vol = jlimit (0.0f, 1.0f, (float) u32 (d + 4) / 12800.0f); }
+                if (ctx == InChannel && ch && n >= 8) { ch->pan = jlimit (-1.0f, 1.0f, ((float) u32 (d) - 6400.0f) / 6400.0f); ch->vol = jlimit (0.0f, 1.0f, (float) u32 (d + 4) / 12800.0f); if (n >= 12) ch->pitchCents = jlimit (-4800, 4800, (int) (int32) u32 (d + 8)); }
                 break;
 
             // ---- plugin events (channel generator, or an effect waiting for its slot number)
@@ -443,7 +484,7 @@ inline bool read (const MemoryBlock& mb, Project& out, String& error)
                 {
                     const auto* r = d + k;
                     NoteRec nr;
-                    nr.pos = u32 (r); nr.channel = (int) u16 (r + 6); nr.len = u32 (r + 8); nr.key = (int) u16 (r + 12);
+                    nr.pos = u32 (r); nr.slide = (u16 (r + 4) & 8) != 0; nr.channel = (int) u16 (r + 6); nr.len = u32 (r + 8); nr.key = (int) u16 (r + 12);
                     nr.pan = jlimit (-1.0f, 1.0f, ((float) r[20] - 64.0f) / 64.0f);
                     nr.vel = jlimit (0.0f, 1.0f, (float) r[21] / 128.0f);
                     nr.fine = jlimit (-100.0f, 100.0f, (float) r[16] - 120.0f);         // 120 = centre, 1 unit = 1 cent
@@ -474,7 +515,12 @@ inline bool read (const MemoryBlock& mb, Project& out, String& error)
                     it.track = jlimit (0, 499, 499 - (int) u16 (r + 12));
                     const uint32 flags = u16 (r + 18);
                     it.muted = (flags & 0x2000) != 0;
-                    if (idx > base) it.pattern = idx - base;
+                    if (idx > base)
+                    {
+                        it.pattern = idx - base;
+                        const auto off = (int32) u32 (r + 24);      // where in the pattern the clip starts (-1 = the beginning)
+                        if (off > 0 && off < (1 << 24)) it.startTicks = off;
+                    }
                     else
                     {
                         it.channel = idx;
@@ -552,6 +598,9 @@ inline bool read (const MemoryBlock& mb, Project& out, String& error)
                         case 1: for (auto& s : in.slots) if (s.index == r[2]) s.mix = jlimit (0.0f, 1.0f, r[3] / 12800.0f); break;
                         case 192: { const float v = jlimit (0.0f, 2.0f, r[3] / 12800.0f); in.vol = v * v * v; in.hasLevels = true; break; }   // FL fader: 12800 = 0 dB
                         case 193: in.pan = jlimit (-1.0f, 1.0f, r[3] / 6400.0f); in.hasLevels = true; break;
+                        case 194: in.width = jlimit (0.0f, 2.0f, 1.0f - r[3] / 64.0f); in.hasLevels = true; break;      // FL separation: -64 = widest, 64 = mono
+                        case 208: case 209: case 210: in.eqGain[(size_t) (r[0] - 208)] = jlimit (-18.0f, 18.0f, r[3] / 100.0f); in.hasLevels = true; break;
+                        case 216: case 217: case 218: in.eqFreq[(size_t) (r[0] - 216)] = (float) (20.0 * std::pow (1000.0, jlimit (0.0, 1.0, r[3] / 65536.0))); break;
                         default: break;
                     }
                 }
@@ -663,6 +712,99 @@ private:
 // what to load for one FL plugin: an exact AU/VST3 (with settings), a Zone stand-in, or nothing
 struct Resolved { PluginDescription desc; MemoryBlock state; bool ok = false, isZone = false, settingsLost = false; String label; };
 
+// FL's Parametric EQ 2 settings (little-endian int32: version, then 7 each of gain, frequency, width, type, slope) -> Zone EQ 7
+inline bool eq2State (const MemoryBlock& data, MemoryBlock& out)
+{
+    if (data.getSize() < 4 + 5 * 7 * 4) return false;
+    const auto* d = static_cast<const uint8*> (data.getData());
+    auto at = [d] (int group, int i) { return (int) (int32) ByteOrder::littleEndianInt (d + 4 + (group * 7 + i) * 4); };
+    for (int i = 0; i < 7; ++i)
+        if (std::abs (at (0, i)) > 1800 || ! isPositiveAndNotGreaterThan (at (1, i), 65536) || ! isPositiveAndNotGreaterThan (at (2, i), 65536)
+            || ! isPositiveAndNotGreaterThan (at (3, i), 7) || std::abs (at (4, i)) > 3) return false;      // a layout we don't know: don't guess
+    ZoneEQ7 eq;
+    for (int i = 0; i < 7; ++i)
+    {
+        auto& b = eq.bands[(size_t) i];
+        const double bw = jmax (0.05, 4.0 * at (2, i) / 65536.0);      // shortcut: FL's width scale isn't documented, compare with an FL render when one exists
+        *b.gain = (float) at (0, i) / 100.0f;
+        *b.freq = (float) (20.0 * std::pow (1000.0, at (1, i) / 65536.0));
+        *b.q = (float) jlimit (0.1, 12.0, std::sqrt (std::exp2 (bw)) / (std::exp2 (bw) - 1.0));
+        *b.type = at (3, i);
+        *b.slope = at (4, i) < 0 ? -at (4, i) : at (4, i) > 0 ? ZoneEQ7::Steep48 + at (4, i) : 0;
+    }
+    eq.getStateInformation (out);
+    return true;
+}
+
+// FL's left / right offset knobs (-512..512 = up to 500 ms). Measured from a real export: 248 -> 13.70 ms, 182 -> 5.33 ms
+inline float flOffsetMs (int raw) { return (float) ((raw < 0 ? -1.0 : 1.0) * 500.0 * (std::pow (1000.0, std::abs (raw) / 512.0) - 1.0) / 999.0); }
+
+// FL's own effects whose saved numbers are known: settings -> the Zone effect that stands in (false = it keeps its defaults)
+inline bool nativeState (const String& n, const MemoryBlock& data, MemoryBlock& out)
+{
+    if (n.contains ("parametric eq 2")) return eq2State (data, out);
+    const auto* d = static_cast<const uint8*> (data.getData());
+    const int count = (int) data.getSize() / 4;
+    auto v = [d] (int i) { return (int) (int32) ByteOrder::littleEndianInt (d + i * 4); };
+    auto in = [&v] (int i, int lo, int hi) { return v (i) >= lo && v (i) <= hi; };      // anything outside FL's own ranges = not the layout we know
+    if (n == "fruity compressor")
+    {
+        // version, threshold, ratio, gain, attack (all in tenths), release ms, type
+        if (count < 7 || ! in (1, -600, 0) || ! in (2, 4, 300) || ! in (3, -300, 300) || ! in (4, 0, 4000) || ! in (5, 1, 4000) || ! in (6, 0, 7)) return false;
+        ZoneComp2 c; *c.thresh = (float) v (1) / 10.0f; *c.ratio = (float) v (2) / 10.0f; *c.gain = (float) v (3) / 10.0f; *c.attack = (float) v (4) / 10.0f; *c.release = (float) v (5); *c.knee = v (6) % 4;
+        c.getStateInformation (out); return true;
+    }
+    if (n == "soundgoodizer")
+    {
+        // version, which of the four sounds, amount. shortcut: fitted by measurement to one real vocal exported from FL (sound C);
+        // A, B and D use the same settings until there is an FL export of them to measure
+        if (count < 3 || ! in (1, 0, 3) || ! in (2, 0, 1000)) return false;
+        ZoneMax c; *c.lowX = 268.4f; *c.highX = 3790.0f; *c.ratio = 2.15f; *c.attack = 18.8f; *c.release = 21.6f;
+        const float g[] { 12.98f, 11.64f, 16.51f }, t[] { -3.3f, 0, -0.2f }, p[] { 12.0f, 11.79f, 11.44f };
+        for (size_t k = 0; k < 3; ++k) { *c.gain[k] = g[k]; *c.th[k] = t[k]; *c.post[k] = p[k]; }
+        *c.mix = (float) v (2) / 1000.0f; c.getStateInformation (out); return true;
+    }
+    if (n == "maximus")
+    {
+        // the two crossovers, then each band's level before and after its compressor (1000 = 0 dB). The drawn curves aren't read.
+        if (count < 37 || ! in (1, 0, 65536) || ! in (3, 0, 65536)) return false;
+        ZoneMax c; *c.lowX = (float) (20.0 * std::pow (1000.0, v (1) / 65536.0)); *c.highX = (float) (20.0 * std::pow (1000.0, v (3) / 65536.0));
+        for (int k = 0; k < 3; ++k)
+        {
+            if (! in (9 + 13 * k, 0, 8000) || ! in (10 + 13 * k, 0, 8000)) return false;
+            *c.post[(size_t) k] = jlimit (-18.0f, 18.0f, Decibels::gainToDecibels ((float) v (9 + 13 * k) / 1000.0f * (float) v (10 + 13 * k) / 1000.0f));
+        }
+        c.getStateInformation (out); return true;
+    }
+    if (n == "fruity delay 2")
+    {
+        // input pan, input level, dry, feedback, time (48 per step), stereo offset, mode, cutoff
+        if (count < 8 || ! in (0, -128, 128) || ! in (1, 0, 160) || ! in (2, 0, 160) || ! in (3, 0, 160) || ! in (4, 1, 48 * 64) || ! in (5, -512, 512) || ! in (6, 0, 2) || ! in (7, 0, 128)) return false;
+        ZoneDelay2 c; *c.pan = (float) v (0) / 128.0f; *c.in = jmin (1.25f, (float) v (1) / 128.0f); *c.dry = jmin (1.25f, (float) v (2) / 128.0f); *c.fb = jmin (0.98f, (float) v (3) / 128.0f);
+        *c.steps = jlimit (0.25f, 16.0f, (float) v (4) / 48.0f); *c.offs = flOffsetMs (v (5)); *c.mode = v (6); *c.cut = (float) (20.0 * std::pow (1000.0, v (7) / 128.0));
+        c.getStateInformation (out); return true;
+    }
+    if (n == "fruity stereo enhancer")
+    {
+        // pan, level (256 = 100%), separation (96 = mono), delay (512 = 500 ms, minus = left), delay place, invert
+        if (count < 6 || ! in (0, -128, 128) || ! in (1, 0, 320) || ! in (2, -96, 96) || ! in (3, -512, 512) || ! in (4, 0, 1) || ! in (5, 0, 2)) return false;
+        ZoneStereo c; *c.pan = (float) v (0) / 128.0f; *c.level = jmin (1.25f, (float) v (1) / 256.0f); *c.width = 1.0f - (float) v (2) / 96.0f; *c.offset = flOffsetMs (v (3)); *c.place = v (4); *c.inv = v (5);
+        c.getStateInformation (out); return true;
+    }
+    return false;
+}
+
+// FL sometimes puts the maker in front of the name ("FabFilter Pro-Q 3"), the plugin itself doesn't ("Pro-Q 3")
+inline bool findInstalled (AppState& st, PluginDescription& want, PluginDescription& found)
+{
+    if (st.findPlugin (want, found)) return true;
+    const auto maker = want.manufacturerName.trim();
+    if (maker.isEmpty() || ! want.name.startsWithIgnoreCase (maker + " ")) return false;
+    auto shorter = want; shorter.name = want.name.substring (maker.length() + 1).trim();
+    if (! st.findPlugin (shorter, found)) return false;
+    want = shorter; return true;
+}
+
 inline Resolved resolve (AppState& st, const Plugin& p)
 {
     Resolved r;
@@ -672,7 +814,7 @@ inline Resolved resolve (AppState& st, const Plugin& p)
         auto w = parseWrapper (p.data);
         auto want = describe (w, p.displayName);
         PluginDescription found;
-        if (! st.findPlugin (want, found))
+        if (! findInstalled (st, want, found))
         {
             r.desc = want;
             return r;
@@ -683,7 +825,7 @@ inline Resolved resolve (AppState& st, const Plugin& p)
         return r;
     }
     const auto id = zoneEffectFor (p.internalName);
-    if (id.isNotEmpty()) { r.desc = zoneFXDescription (id); r.ok = r.desc.name.isNotEmpty(); r.isZone = true; }
+    if (id.isNotEmpty()) { r.desc = zoneFXDescription (id); r.ok = r.desc.name.isNotEmpty(); r.isZone = true; nativeState (p.internalName.toLowerCase(), p.data, r.state); }
     return r;
 }
 
@@ -697,7 +839,7 @@ inline void applyInsert (AppState& st, int t, const Insert& in, bool withLevels,
         auto& mt = *p.mixer[(size_t) t];
         if (in.name.isNotEmpty()) mt.name = in.name;
         if (in.hasColour) mt.colour = in.colour;
-        if (withLevels && in.hasLevels) { mt.volume = jlimit (0.0f, 1.25f, in.vol); mt.pan = in.pan; }
+        if (withLevels && in.hasLevels) { mt.volume = jlimit (0.0f, 2.0f, in.vol); mt.pan = in.pan; mt.width = in.width; mt.eqGain = in.eqGain; mt.eqFreq = in.eqFreq; }
         for (auto& m : mt.slotMix) m = 1.0f;
         for (auto& b : mt.bypass) b = false;
     });
@@ -715,7 +857,8 @@ inline void applyInsert (AppState& st, int t, const Insert& in, bool withLevels,
             else rep.replaced.addIfNotAlreadyThere (where + s.plugin.internalName + "  ->  (no equivalent, left out)");
             continue;
         }
-        if (r.isZone) rep.replaced.addIfNotAlreadyThere (where + s.plugin.internalName + "  ->  " + r.desc.name);
+        if (r.isZone && r.state.getSize() > 0) rep.notes.addIfNotAlreadyThere (where + s.plugin.internalName + " -> " + r.desc.name + ", with your settings" + (r.desc.name == "Zone EQ 7" ? String (" (band widths are approximate)") : String()) + ".");
+        else if (r.isZone) rep.replaced.addIfNotAlreadyThere (where + s.plugin.internalName + "  ->  " + r.desc.name);
         else if (r.settingsLost) rep.notes.addIfNotAlreadyThere (r.label + ": loaded, but its settings were saved for a different plugin format, so it starts from its default sound.");
         const bool byp = ! s.enabled; const float mix = s.mix; auto state = r.state;
         st.project.mixer[(size_t) t]->slotMix[(size_t) slot] = mix;
@@ -751,7 +894,8 @@ inline void applySamplerSettings (const Channel& c, SamplerParams& sp)
         sp.volEnv.releaseCurve = jlimit (-1.0f, 1.0f, (float) v.releaseTension / 128.0f);
     }
     else if (v.valid) sp.setFollowNoteLength (false);
-    if (c.cutSelf > 0 && c.cutSelf == c.cutBy) sp.cutItself = true;
+    sp.cutItself = c.cutSelf > 0 && c.cutSelf == c.cutBy;      // FL's own setting, never guessed from the file name
+    sp.pitch = (float) (c.pitchCents / 100); sp.fine = (float) (c.pitchCents % 100);
     if (c.cutBy > 0) sp.chokeGroup = jlimit (0, 16, c.cutBy);      // channels FL cuts together share a choke group
 }
 
@@ -769,6 +913,7 @@ inline bool makeChannel (AppState& st, const Channel& c, zs::Channel& out, Repor
         }
         if (c.name.isNotEmpty()) out.name = c.name;
         if (c.sample.isNotEmpty() && ! f.existsAsFile()) rep.missingSamples.addIfNotAlreadyThere (out.name + "  (" + c.sample + ")");
+        out.rootNote = c.rootNote;      // makeSampler guesses 36 for "808" file names, which is 2 octaves off in an FL project
         applySamplerSettings (c, out.sampler);
     }
     else if (c.type == 2)
@@ -779,7 +924,7 @@ inline bool makeChannel (AppState& st, const Channel& c, zs::Channel& out, Repor
             auto want = describe (w, c.name);
             PluginDescription found;
             MemoryBlock state;
-            if (st.findPlugin (want, found))
+            if (findInstalled (st, want, found))
             {
                 const bool lost = ! convertState (w, found, state);
                 if (lost) rep.notes.addIfNotAlreadyThere (found.name + ": loaded, but its settings were saved for a different plugin format, so it starts from its default sound.");
@@ -816,7 +961,7 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
     if (fp.format != 0) { error = "That's an FL Studio preset, not a project - double-click it in the Browser or load it on a mixer track."; return false; }
 
     const double tps = fp.ppq / 4.0;                 // FL ticks per 16th step
-    std::map<int, int> chanIndex, assetIndex, patIndex, assetInsert;
+    std::map<int, int> chanIndex, assetIndex, patIndex, assetInsert; std::map<int, float> assetGain;
     std::vector<zs::Channel> channels;
     std::vector<std::shared_ptr<AudioAsset>> assets;
     AudioFormatManager fm; fm.registerBasicFormats();
@@ -840,6 +985,7 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
             }
             else rep.missingSamples.addIfNotAlreadyThere (asset->name + (c.sample.isNotEmpty() ? "  (" + c.sample + ")" : String()));
             assetIndex[c.iid] = (int) assets.size();
+            assetGain[(int) assets.size()] = c.vol;
             assetInsert[(int) assets.size()] = isPositiveAndBelow (c.insert, kNumMixerTracks) ? c.insert : 0;
             assets.push_back (asset);
             continue;
@@ -864,10 +1010,12 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
             auto it = chanIndex.find (nr.channel);
             if (it == chanIndex.end()) continue;
             Note n; n.pitch = jlimit (0, 127, nr.key); n.start = nr.pos / tps; n.length = jmax (0.05, nr.len / tps);
-            n.velocity = jmax (0.02f, nr.vel); n.pan = nr.pan; n.fine = nr.fine; n.modX = nr.modX; n.modY = nr.modY;
+            n.velocity = jmax (0.02f, nr.vel); n.pan = nr.pan; n.fine = nr.fine; n.modX = nr.modX; n.modY = nr.modY; n.slide = n.slideFull = nr.slide;
             zp.forChannel (it->second).push_back (n);
             end = jmax (end, n.start + n.length);
         }
+        // a slide bends the note already playing, so at the same start the normal note has to come first
+        for (auto& ns : zp.notes) std::stable_sort (ns.begin(), ns.end(), [] (const Note& a, const Note& b) { return a.start < b.start || (a.start == b.start && ! a.slide && b.slide); });
         zp.lengthSteps = jlimit (kStepsPerBar, kStepsPerBar * 64, (int) std::ceil (jmax (1.0, end) / kStepsPerBar) * kStepsPerBar);
         patIndex[iid] = (int) patterns.size();
         patterns.push_back (std::move (zp));
@@ -875,7 +1023,7 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
     if (patterns.empty()) patterns.push_back ({});
     // a pattern clip's playlist length decides how much of the pattern plays; keep patterns at least that long
     for (auto& it : fp.items)
-        if (it.pattern >= 0) { auto pi = patIndex.find (it.pattern); if (pi != patIndex.end()) { auto& zp = patterns[(size_t) pi->second]; zp.lengthSteps = jmax (zp.lengthSteps, jmin (kStepsPerBar * 64, (int) std::ceil (it.len / tps / kStepsPerBar) * kStepsPerBar)); } }
+        if (it.pattern >= 0) { auto pi = patIndex.find (it.pattern); if (pi != patIndex.end()) { auto& zp = patterns[(size_t) pi->second]; zp.lengthSteps = jmax (zp.lengthSteps, jmin (kStepsPerBar * 64, (int) std::ceil ((it.startTicks + (double) it.len) / tps / kStepsPerBar) * kStepsPerBar)); } }
 
     std::vector<Clip> clips;
     int dropped = 0, highTracks = 0;
@@ -889,13 +1037,13 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
         {
             auto pi = patIndex.find (it.pattern);
             if (pi == patIndex.end()) { ++dropped; continue; }
-            c.kind = Clip::PatternClip; c.pattern = pi->second;
+            c.kind = Clip::PatternClip; c.pattern = pi->second; c.offsetSec = it.startTicks / tps;      // steps, for pattern clips
         }
         else
         {
             auto ai = assetIndex.find (it.channel);
             if (ai == assetIndex.end()) { ++dropped; continue; }        // sampler channels placed straight in the playlist
-            c.kind = Clip::AudioClip; c.asset = ai->second; c.name = assets[(size_t) ai->second]->name;
+            c.kind = Clip::AudioClip; c.asset = ai->second; c.name = assets[(size_t) ai->second]->name; c.gain = assetGain[ai->second];
             if (it.startMs > 0) c.offsetSec = it.startMs / 1000.0;
         }
         clips.push_back (c);
@@ -919,7 +1067,7 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
         p.name = file.getFileNameWithoutExtension(); p.file = juce::File();
         for (auto& [t, n] : fp.trackNames) if (isPositiveAndBelow (t, kNumPlaylistTracks) && n.isNotEmpty()) p.tracks[(size_t) t].name = n;
         // in FL an audio clip plays through its own channel's insert; here a playlist track has one insert:
-        // use the insert most of the track's audio clips used (tracks with no audio go to the Master)
+        // use the insert most of the track's audio clips used (tracks with no audio go to the Master), the others keep their own
         for (int t = 0; t < kNumPlaylistTracks; ++t)
         {
             std::map<int, int> votes;
@@ -927,7 +1075,8 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
             int best = 0, bestN = 0;
             for (auto& [ins, nv] : votes) if (nv > bestN) { best = ins; bestN = nv; }
             p.tracks[(size_t) t].insert = best;
-            if (votes.size() > 1) rep.notes.addIfNotAlreadyThere ("Some playlist tracks mixed audio clips from different FL inserts - each track now plays through the insert most of its clips used.");
+            for (auto& c : p.clips) if (c.track == t && c.kind == Clip::AudioClip && assetInsert[c.asset] != best) c.insert = assetInsert[c.asset];
+            if (votes.size() > 1) rep.notes.addIfNotAlreadyThere ("Some playlist tracks mix audio clips from different FL inserts: every clip plays through its own insert. Choosing a new insert for a playlist track moves all its clips there.");
         }
         for (auto& in : fp.inserts)
         {
@@ -937,7 +1086,7 @@ inline bool importProject (AppState& st, const juce::File& file, Report& rep, St
             {
                 mt.route = isPositiveAndBelow (in.routes[0], kNumMixerTracks) && in.routes[0] != in.index ? in.routes[0] : 0;
                 for (size_t k = 1; k < in.routes.size() && k - 1 < (size_t) kMaxSends; ++k)
-                    if (isPositiveAndBelow (in.routes[k], kNumMixerTracks) && in.routes[k] != in.index) mt.sends[k - 1] = { in.routes[k], 0.8f, false };
+                    if (isPositiveAndBelow (in.routes[k], kNumMixerTracks) && in.routes[k] != in.index) mt.sends[k - 1] = { in.routes[k], 1.0f, false };      // FL sends at 100% unless the project says otherwise
             }
         }
     }, true);
@@ -1049,7 +1198,8 @@ inline bool loadPresetAsNew (AppState& st, int t, const juce::File& file, Report
         if (state.getSize() > 0) inst->setStateInformation (state.getData(), (int) state.getSize());
         st.putPlugin (t, slot, std::move (inst));
     });
-    if (r.isZone) rep.replaced.add (p.internalName + "  ->  " + r.desc.name);
+    if (r.isZone && r.state.getSize() > 0) rep.notes.add (p.internalName + " -> " + r.desc.name + ", with your settings" + (r.desc.name == "Zone EQ 7" ? String (" (band widths are approximate)") : String()) + ".");
+    else if (r.isZone) rep.replaced.add (p.internalName + "  ->  " + r.desc.name);
     return true;
 }
 

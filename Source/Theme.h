@@ -124,7 +124,8 @@ namespace tok
 // shown, because JUCE can't lay out a window without a display
 inline void messageBox (MessageBoxIconType icon, const String& title, const String& text)
 {
-    if (Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) { Logger::writeToLog (title + ": " + text); return; }
+    // no display, or no application running (the tests): nobody could click OK
+    if (Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || JUCEApplicationBase::getInstance() == nullptr) { Logger::writeToLog (title + ": " + text); return; }
     AlertWindow::showMessageBoxAsync (icon, title, text);
 }
 inline Font zfont (float size, bool bold = false)

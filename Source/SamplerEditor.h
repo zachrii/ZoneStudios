@@ -491,7 +491,8 @@ public:
 
 private:
     struct KnobCell { MiniKnob* k; Label* name; Label* value; std::function<float()> get; };
-    Channel& chan() { return st.project.channels[(size_t) jlimit (0, (int) st.project.channels.size() - 1, channel)]; }
+    // a project can have no channels at all (Empty template): hand out a spare one until this window closes
+    Channel& chan() { if (st.project.channels.empty()) { static Channel none; return none; } return st.project.channels[(size_t) jlimit (0, (int) st.project.channels.size() - 1, channel)]; }
     SamplerParams& sp() { return chan().sampler; }
     static EnvParams& envFor (SamplerParams& p, int t) { return t == 1 ? p.pitchEnv : t == 2 ? p.filterEnv : p.volEnv; }
     static bool isAudio (const File& f) { return f.hasFileExtension ("wav;aif;aiff;flac;mp3;ogg"); }

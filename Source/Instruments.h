@@ -13,6 +13,7 @@ public:
     virtual void prepare (double sampleRate) { sr = sampleRate; }
     virtual void noteOn (int pitch, float velocity, bool slide = false) = 0;
     float nextPan = 0.0f;          // pan for the next noteOn (-1..1), set by the engine
+    float nextSlideSec = 0.0f;     // > 0: this slide takes exactly this long (FL Studio), set by the engine
     float nextFine = 0.0f, nextModX = 0.5f, nextModY = 0.0f;   // per-note fine pitch (cents), cutoff and resonance (step graph)
     virtual void setBend (float semitones) { bendRatio = std::pow (2.0, semitones / 12.0); }
     virtual void setMod (float amount) { mod = amount; }
@@ -493,7 +494,7 @@ public:
         for (auto& l : layers)
         {
             auto& li = *l.inst;
-            li.nextPan = jlimit (-1.0f, 1.0f, nextPan + l.def.pan); li.nextFine = nextFine; li.nextModX = nextModX; li.nextModY = nextModY;
+            li.nextPan = jlimit (-1.0f, 1.0f, nextPan + l.def.pan); li.nextFine = nextFine; li.nextModX = nextModX; li.nextModY = nextModY; li.nextSlideSec = nextSlideSec;
             li.noteOn (pitch, velocity, slide);
         }
         noteOnSelf (pitch, velocity, slide);
@@ -507,7 +508,13 @@ public:
         if (monoMode || slide)
         {
             Voice* cur = nullptr;
-            for (auto& v : voices) if (v.active && ! v.fadingOut) { cur = &v; break; }
+            for (auto& v : voices)      // the newest note still held; a ringing tail only when nothing is held
+                if (v.active && ! v.fadingOut && (cur == nullptr || (cur->released && ! v.released) || (cur->released == v.released && v.age > cur->age))) cur = &v;
+            if (slide && nextSlideSec > 0)      // FL: bends the held note, which still ends where its own length ends
+            {
+                if (cur != nullptr) { cur->targetNote = (float) pitch; cur->glideRate = jmax (0.01f, std::abs ((float) pitch - cur->curNote) / nextSlideSec); }
+                return;
+            }
             if (cur != nullptr && (slide || params.voiceMode == SamplerParams::Legato))
             {
                 cur->targetNote = (float) pitch; cur->note = pitch;           // glide there, keep the envelopes running

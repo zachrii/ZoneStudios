@@ -55,7 +55,7 @@ struct ProjectIO
                     auto* ne = e->createNewChildElement ("N");
                     ne->setAttribute ("c", c); ne->setAttribute ("p", n.pitch); ne->setAttribute ("s", n.start);
                     ne->setAttribute ("l", n.length); ne->setAttribute ("v", n.velocity);
-                    if (n.slide) ne->setAttribute ("sl", true);
+                    if (n.slide) ne->setAttribute ("sl", true); if (n.slideFull) ne->setAttribute ("sf", true);
                     if (n.pan != 0) ne->setAttribute ("pn", n.pan);
                     if (n.probability < 1) ne->setAttribute ("pr", n.probability);
                     if (n.label.isNotEmpty()) ne->setAttribute ("lb", n.label);
@@ -71,14 +71,27 @@ struct ProjectIO
         {
             auto& a = *p.assets[(size_t) i];
             audioDir.createDirectory();
+            if (a.buffer.getNumSamples() == 0 && a.file != File())
+            {
+                // the audio file couldn't be found when this was opened: keep pointing at it, so it comes back when the file does
+                auto* e = assets->createNewChildElement ("Asset");
+                e->setAttribute ("name", a.name); e->setAttribute ("file", a.file.getFileName());
+                continue;
+            }
             // the file name carries a fingerprint of the audio, so an edited recording is never confused with the old file
             auto f = audioDir.getChildFile (File::createLegalFileName (String (i + 1) + " " + a.name) + " " + fingerprint (a.buffer) + ".wav");
             if (! f.existsAsFile())
             {
+                // 32-bit float keeps every sample exactly (24-bit clipped anything above 0 dB). Written beside it first, so a
+                // full disk can't leave half a recording under the final name, and then the old project file stays as it was.
+                TemporaryFile temp (f);
+                bool written = false;
                 WavAudioFormat wav;
-                if (auto stream = std::unique_ptr<FileOutputStream> (f.createOutputStream()))
-                    if (auto w = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (stream.get(), a.sampleRate, (unsigned int) a.buffer.getNumChannels(), 24, {}, 0)))
-                    { stream.release(); w->writeFromAudioSampleBuffer (a.buffer, 0, a.buffer.getNumSamples()); }
+                if (auto stream = std::unique_ptr<FileOutputStream> (temp.getFile().createOutputStream()))
+                    if (auto w = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (stream.get(), a.sampleRate, (unsigned int) a.buffer.getNumChannels(), 32, {}, 0)))
+                    { stream.release(); written = w->writeFromAudioSampleBuffer (a.buffer, 0, a.buffer.getNumSamples()); }
+                const auto bytes = (int64) a.buffer.getNumSamples() * a.buffer.getNumChannels() * 4;
+                if (! written || temp.getFile().getSize() < bytes || ! temp.overwriteTargetFileWithTemporary()) return false;
             }
             auto* e = assets->createNewChildElement ("Asset");
             e->setAttribute ("name", a.name); e->setAttribute ("file", f.getFileName());
@@ -89,7 +102,7 @@ struct ProjectIO
             auto* e = clips->createNewChildElement ("Clip");
             e->setAttribute ("kind", (int) c.kind); e->setAttribute ("track", c.track); e->setAttribute ("start", c.start);
             e->setAttribute ("length", c.length); e->setAttribute ("pattern", c.pattern); e->setAttribute ("asset", c.asset);
-            e->setAttribute ("offset", c.offsetSec);
+            e->setAttribute ("offset", c.offsetSec); if (c.insert >= 0) e->setAttribute ("insert", c.insert);
             e->setAttribute ("gain", c.gain); e->setAttribute ("pitch", c.pitch); e->setAttribute ("reverse", c.reverse);
             e->setAttribute ("fin", c.fadeIn); e->setAttribute ("fout", c.fadeOut); e->setAttribute ("muted", c.muted);
             e->setAttribute ("name", c.name); e->setAttribute ("colour", (int) c.colour.getARGB());
@@ -130,6 +143,7 @@ struct ProjectIO
             e->setAttribute ("mute", mt->mute); e->setAttribute ("solo", mt->solo);
             e->setAttribute ("width", mt->width); e->setAttribute ("route", mt->route); e->setAttribute ("colour", (int) mt->colour.getARGB());
             e->setAttribute ("invert", mt->invert);
+            for (int k = 0; k < 3; ++k) if (mt->eqGain[(size_t) k] != 0) { e->setAttribute ("eqg" + String (k), mt->eqGain[(size_t) k]); e->setAttribute ("eqf" + String (k), mt->eqFreq[(size_t) k]); }
             String mixes; for (auto v : mt->slotMix) mixes << String (v, 3) << " ";
             e->setAttribute ("slotMix", mixes.trim());
             for (auto& sd : mt->sends) if (sd.level > 0) { auto* se = e->createNewChildElement ("Send"); se->setAttribute ("to", sd.target); se->setAttribute ("level", sd.level); se->setAttribute ("pre", sd.pre); }
@@ -290,7 +304,7 @@ struct ProjectIO
                     for (auto* ne : e->getChildWithTagNameIterator ("N"))
                     {
                         Note n; n.pitch = ne->getIntAttribute ("p"); n.start = ne->getDoubleAttribute ("s"); n.length = ne->getDoubleAttribute ("l", 1);
-                        n.velocity = (float) ne->getDoubleAttribute ("v", 0.8); n.slide = ne->getBoolAttribute ("sl"); n.label = ne->getStringAttribute ("lb");
+                        n.velocity = (float) ne->getDoubleAttribute ("v", 0.8); n.slide = ne->getBoolAttribute ("sl"); n.slideFull = ne->getBoolAttribute ("sf"); n.label = ne->getStringAttribute ("lb");
                         n.pan = (float) ne->getDoubleAttribute ("pn"); n.probability = (float) ne->getDoubleAttribute ("pr", 1.0);
                         n.fine = (float) ne->getDoubleAttribute ("fn"); n.modX = (float) ne->getDoubleAttribute ("mx", 0.5); n.modY = (float) ne->getDoubleAttribute ("my");
                         pt.forChannel (ne->getIntAttribute ("c")).push_back (n);
@@ -304,7 +318,7 @@ struct ProjectIO
                     Clip c; c.kind = (Clip::Kind) e->getIntAttribute ("kind"); c.track = e->getIntAttribute ("track");
                     c.start = e->getDoubleAttribute ("start"); c.length = e->getDoubleAttribute ("length", 16);
                     c.pattern = e->getIntAttribute ("pattern"); c.asset = e->getIntAttribute ("asset", -1);
-                    c.offsetSec = e->getDoubleAttribute ("offset");
+                    c.offsetSec = e->getDoubleAttribute ("offset"); c.insert = e->getIntAttribute ("insert", -1);
                     c.gain = (float) e->getDoubleAttribute ("gain", 1.0); c.pitch = (float) e->getDoubleAttribute ("pitch"); c.reverse = e->getBoolAttribute ("reverse");
                     c.fadeIn = e->getDoubleAttribute ("fin"); c.fadeOut = e->getDoubleAttribute ("fout"); c.muted = e->getBoolAttribute ("muted");
                     c.name = e->getStringAttribute ("name"); c.colour = Colour ((uint32) e->getIntAttribute ("colour"));
@@ -360,6 +374,7 @@ struct ProjectIO
                     int k = 0;
                     for (auto* se : e->getChildWithTagNameIterator ("Send")) if (k < kMaxSends) mt.sends[(size_t) k++] = { se->getIntAttribute ("to"), (float) se->getDoubleAttribute ("level"), se->getBoolAttribute ("pre") };
                     mt.invert = e->getBoolAttribute ("invert");
+                    for (int q = 0; q < 3; ++q) { mt.eqGain[(size_t) q] = (float) e->getDoubleAttribute ("eqg" + String (q)); mt.eqFreq[(size_t) q] = (float) e->getDoubleAttribute ("eqf" + String (q), mt.eqFreq[(size_t) q]); }
                     auto mixes = StringArray::fromTokens (e->getStringAttribute ("slotMix"), " ", "");
                     for (int q = 0; q < kSlotsPerTrack; ++q) mt.slotMix[(size_t) q] = q < mixes.size() ? mixes[q].getFloatValue() : 1.0f;
                     ++t;

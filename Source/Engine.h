@@ -290,6 +290,7 @@ public:
         }
 
         const bool savedSong = songMode; const double savedPos = position;
+        const ScopedValueSetter<bool> keepPeaks (floatExport, opt.ext == "wav" && bits == 32);
         songMode = useSong; position = useRange ? opt.from : 0.0; playing = true;
         for (auto& i : instruments) i->allOff();
         pendingOffs.clear();
@@ -341,6 +342,7 @@ private:
     bool trackHasSources (int t) const
     {
         for (auto& c : project.channels) if (c.mixerTrack == t) return true;
+        for (auto& c : project.clips) if (c.kind == Clip::AudioClip && c.insert == t) return true;
         for (auto& tr : project.tracks) if (tr.insert == t) for (auto& c : project.clips) if (c.kind == Clip::AudioClip && project.tracks[(size_t) jlimit (0, kNumPlaylistTracks - 1, c.track)].insert == t) return true;
         for (int s = 1; s < kNumMixerTracks; ++s) { if (project.mixer[(size_t) s]->route == t) return true; for (auto& snd : project.mixer[(size_t) s]->sends) if (snd.level > 0 && snd.target == t) return true; }
         return false;
@@ -356,6 +358,7 @@ private:
         chanBuf.setSize (2, maxBlock);
         dryBuf.setSize (2, maxBlock);
         order.reserve (kNumMixerTracks + 1);
+        onBuf.reserve (4096); liveBuf.reserve (512); padBuf.reserve (512); evBuf.reserve (4096); pendingOffs.reserve (8192); sustained.reserve (256);
         for (auto& mt : project.mixer)
             for (auto& s : mt->slots) if (s) reprepareKeepingState (*s);
         for (auto& c : project.channels) if (c.plugin) reprepareKeepingState (*c.plugin);
@@ -430,7 +433,7 @@ private:
     }
 
     // schedule note on/offs for notes of one pattern between local steps [a, b)
-    struct On { int channel, pitch; float vel; bool slide; int offset; double length; float pan; float fine = 0, modX = 0.5f, modY = 0; };
+    struct On { int channel, pitch; float vel; bool slide; int offset; double length; float pan; float fine = 0, modX = 0.5f, modY = 0; float slideSec = 0; };
     void collectNotes (const Pattern& pat, double a, double b, double blockStartSteps, double stepsPerSample, double clipEnd, std::vector<On>& ons)
     {
         const double plen = jmax (1, pat.lengthSteps);
@@ -451,7 +454,8 @@ private:
                         const double absSteps = blockStartSteps + (st - la);
                         if (absSteps >= clipEnd) continue;
                         if (nt.probability < 0.999f && random.nextFloat() > nt.probability) continue;   // step probability
-                        ons.push_back ({ c, nt.pitch, nt.velocity, nt.slide, (int) ((st - la) / stepsPerSample), jmin (nt.length, clipEnd - absSteps), nt.pan, nt.fine, nt.modX, nt.modY });
+                        ons.push_back ({ c, nt.pitch, nt.velocity, nt.slide, (int) ((st - la) / stepsPerSample), jmin (nt.length, clipEnd - absSteps), nt.pan, nt.fine, nt.modX, nt.modY,
+                                         nt.slide && nt.slideFull ? (float) (nt.length / stepsPerSample / sampleRate) : 0.0f });
                     }
                 }
             }
@@ -518,7 +522,7 @@ private:
             const int len = asset.buffer.getNumSamples();
             const float* AL = asset.buffer.getReadPointer (0);
             const float* AR = asset.buffer.getReadPointer (asset.buffer.getNumChannels() > 1 ? 1 : 0);
-            auto& tb = trackBufs[(size_t) jlimit (0, kNumMixerTracks - 1, tr.insert)];
+            auto& tb = trackBufs[(size_t) jlimit (0, kNumMixerTracks - 1, clip.insert >= 0 ? clip.insert : tr.insert)];
             const double rate = std::pow (2.0, clip.pitch / 12.0);
             const double clipSec = clip.length / stepsPerSec;
             const int i0 = (int) ((a - pos0) / stepsPerSample), i1 = jmin (n, (int) std::ceil ((b - pos0) / stepsPerSample));
@@ -552,7 +556,7 @@ private:
         const double stepsPerSample = stepsPerSec / sampleRate;
 
         // ---------- sequencing
-        std::vector<On> ons;
+        auto& ons = onBuf; ons.clear();      // kept between blocks: no allocation while playing
         double newPos = pos0;
         if (isPlaying)
         {
@@ -591,8 +595,7 @@ private:
 
         releaseLanes();
         // ---------- live MIDI keyboard (+ sustain pedal, pitch bend, mod wheel, MIDI-learn links)
-        struct LiveEv { int off; bool on; int pitch; float vel; };
-        std::vector<LiveEv> liveEvs;
+        auto& liveEvs = liveBuf; liveEvs.clear();
         const int live0 = liveChannel.load();
         if (midi != nullptr)
             for (const auto m : *midi)
@@ -637,7 +640,7 @@ private:
             }
 
         // ---------- pad hits
-        std::vector<PadEv> padEvs;
+        auto& padEvs = padBuf; padEvs.clear();
         {
             int s1, n1, s2, n2;
             const int ready = padFifo.getNumReady();
@@ -683,13 +686,12 @@ private:
             chanBuf.clear (0, n);
             float* L = chanBuf.getWritePointer (0);
             float* R = chanBuf.getWritePointer (1);
-            struct Ev { int off; bool on; int pitch; float vel; bool slide; float pan; float fine = 0, modX = 0.5f, modY = 0; };
-            std::vector<Ev> evs;
+            auto& evs = evBuf; evs.clear();
             for (auto& o : ons)
                 if (o.channel == c)
                 {
                     const int off = jlimit (0, n - 1, o.offset);
-                    evs.push_back ({ off, true, o.pitch + mp, o.vel, o.slide, o.pan, o.fine, o.modX, o.modY });
+                    evs.push_back ({ off, true, o.pitch + mp, o.vel, o.slide, o.pan, o.fine, o.modX, o.modY, o.slideSec });
                     const int lenS = jmax (1, (int) (o.length / stepsPerSample));
                     pendingOffs.push_back ({ c, o.pitch + mp, off + lenS });
                 }
@@ -712,7 +714,7 @@ private:
                     inst.choke(); choked = true;
                 }
                 if (e.off > cursor) { inst.render (L + cursor, R + cursor, e.off - cursor); cursor = e.off; }
-                if (e.on) { if (channelAudible (c)) { inst.nextPan = e.pan; inst.nextFine = e.fine; inst.nextModX = e.modX; inst.nextModY = e.modY; inst.noteOn (e.pitch, e.vel, e.slide); inst.nextFine = 0; inst.nextModX = 0.5f; inst.nextModY = 0; } }
+                if (e.on) { if (channelAudible (c)) { inst.nextPan = e.pan; inst.nextFine = e.fine; inst.nextModX = e.modX; inst.nextModY = e.modY; inst.nextSlideSec = e.slideSec; inst.noteOn (e.pitch, e.vel, e.slide); inst.nextSlideSec = 0; inst.nextFine = 0; inst.nextModX = 0.5f; inst.nextModY = 0; } }
                 else inst.noteOff (e.pitch);
             }
             if (! choked) { if (chokeOff > cursor) { inst.render (L + cursor, R + cursor, chokeOff - cursor); cursor = chokeOff; } inst.choke(); }
@@ -835,6 +837,7 @@ private:
                             if (const int b = fx->extraTargetB(); b > 0 && b < kNumMixerTracks && b != t) for (int c = 0; c < 2; ++c) trackBufs[(size_t) b].addFrom (c, 0, fx->extraB, c, 0, n);
                         }
                     }
+            trackEq (t, mt, view, n);
             applyDelay (mt, view, n);
             const bool audible = ! mt.mute && (! anySolo || mt.solo || isSoloFeeder (t));
             // stereo width (mid/side)
@@ -870,10 +873,20 @@ private:
                 if (! master.bypass[(size_t) s])
                 {
                     const auto t0 = Time::getHighResolutionTicks();
+                    const float mixAmt = master.slotMix[(size_t) s];
+                    if (mixAmt < 0.999f) for (int c = 0; c < 2; ++c) dryBuf.copyFrom (c, 0, mview, c, 0, n);
                     noMidi.clear(); pl->processBlock (mview, noMidi);
+                    if (mixAmt < 0.999f) for (int c = 0; c < 2; ++c) { mview.applyGain (c, 0, n, mixAmt); mview.addFrom (c, 0, dryBuf, c, 0, n, 1.0f - mixAmt); }
                     master.slotCpu[(size_t) s] = (float) (master.slotCpu[(size_t) s].load() * 0.9 + 0.1 * Time::highResolutionTicksToSeconds (Time::getHighResolutionTicks() - t0) / (n / sampleRate));
                 }
-        mview.applyGain (master.mute ? 0.0f : master.volume);
+        trackEq (0, master, mview, n);
+        if (std::abs (master.width - 1.0f) > 0.01f)
+        {
+            float* L = mview.getWritePointer (0); float* R = mview.getWritePointer (1);
+            for (int i = 0; i < n; ++i) { const float m = (L[i] + R[i]) * 0.5f, sd = (L[i] - R[i]) * 0.5f * master.width; L[i] = m + sd; R[i] = m - sd; }
+        }
+        mview.applyGain (0, 0, n, (master.mute ? 0.0f : master.volume) * std::sqrt (1.0f - master.pan));
+        mview.applyGain (1, 0, n, (master.mute ? 0.0f : master.volume) * std::sqrt (1.0f + master.pan));
         if (master.invert) mview.applyGain (-1.0f);
         if (mview.getMagnitude (0, n) > 1.0f) ++master.clips;          // would have clipped
         master.rms = jmax (mview.getRMSLevel (0, 0, n), mview.getRMSLevel (1, 0, n)) * 0.2f + master.rms.load() * 0.8f;
@@ -893,7 +906,7 @@ private:
             }
         }
 
-        for (int c = 0; c < 2; ++c)          // safety soft-clip
+        for (int c = 0; c < 2 && ! floatExport; ++c)          // safety soft-clip (a 32-bit float file can hold anything above 0 dB)
         {
             float* d = mview.getWritePointer (c);
             for (int i = 0; i < n; ++i) if (std::abs (d[i]) > 0.95f) d[i] = (d[i] > 0 ? 1.0f : -1.0f) * (0.95f + 0.05f * std::tanh ((std::abs (d[i]) - 0.95f) * 20.0f));
@@ -933,6 +946,24 @@ private:
         return false;
     }
 
+    // low shelf, peak, high shelf after the effects; costs nothing while flat
+    void trackEq (int t, const MixerTrack& mt, AudioBuffer<float>& b, int n)
+    {
+        for (size_t k = 0; k < 3; ++k)
+        {
+            auto& z = eqState[(size_t) t][k];
+            if (std::abs (mt.eqGain[k]) < 0.01f) { z = {}; continue; }
+            std::array<EqBiquad, ZoneEQ7::maxSections> s;
+            ZoneEQ7::design (k == 0 ? ZoneEQ7::LowShelf : k == 1 ? ZoneEQ7::Peak : ZoneEQ7::HighShelf, 0, mt.eqFreq[k], mt.eqGain[k], 0.7, sampleRate, s);
+            for (size_t c = 0; c < 2; ++c)
+            {
+                auto* d = b.getWritePointer ((int) c); double z1 = z[c * 2], z2 = z[c * 2 + 1];
+                for (int i = 0; i < n; ++i) { const double in = d[i], o = s[0].b0 * in + z1; z1 = s[0].b1 * in - s[0].a1 * o + z2; z2 = s[0].b2 * in - s[0].a2 * o; d[i] = (float) o; }
+                z[c * 2] = z1; z[c * 2 + 1] = z2;
+            }
+        }
+    }
+    std::array<std::array<std::array<double, 4>, 3>, (size_t) kNumMixerTracks> eqState {};
     void applyDelay (MixerTrack& mt, AudioBuffer<float>& b, int n)
     {
         const int len = mt.delayLine.getNumSamples();
@@ -1003,6 +1034,10 @@ private:
     }
     std::vector<AudioBuffer<float>> trackBufs, outBufs;
     std::vector<int> order;
+    bool floatExport = false;
+    struct LiveEv { int off; bool on; int pitch; float vel; };
+    struct Ev { int off; bool on; int pitch; float vel; bool slide; float pan; float fine = 0, modX = 0.5f, modY = 0; float slideSec = 0; };
+    std::vector<On> onBuf; std::vector<LiveEv> liveBuf; std::vector<PadEv> padBuf; std::vector<Ev> evBuf;
     AudioBuffer<float> chanBuf, dryBuf;
     std::vector<PendingOff> pendingOffs;
     AbstractFifo recordFifo { 1 << 21 };

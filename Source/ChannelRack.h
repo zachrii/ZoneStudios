@@ -109,7 +109,8 @@ public:
     }
 
 private:
-    Channel& chan() { return st.project.channels[(size_t) jlimit (0, (int) st.project.channels.size() - 1, channel)]; }
+    // a project can have no channels at all (Empty template): hand out a spare one until this window closes
+    Channel& chan() { if (st.project.channels.empty()) { static Channel none; return none; } return st.project.channels[(size_t) jlimit (0, (int) st.project.channels.size() - 1, channel)]; }
     void setRoot (Project& p, int v)
     {
         auto& cc = p.channels[(size_t) channel];

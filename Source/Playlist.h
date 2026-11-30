@@ -938,7 +938,7 @@ private:
                 else if (r == 6) { st.checkpoint(); st.edit ([&] (Project& p) { p.clips.erase (std::remove_if (p.clips.begin(), p.clips.end(), [t] (const Clip& c) { return c.track == t; }), p.clips.end()); }); selected.clear(); }
                 else if (r == 99) st.edit ([&] (Project& p) { p.tracks[(size_t) t].colour = Colour (0); });
                 else if (r >= 100 && r < 108) st.edit ([&] (Project& p) { p.tracks[(size_t) t].colour = col::channelColour (r - 100); });
-                else if (r >= 200 && r < 200 + kNumMixerTracks) st.edit ([&] (Project& p) { p.tracks[(size_t) t].insert = r - 200; });
+                else if (r >= 200 && r < 200 + kNumMixerTracks) st.edit ([&] (Project& p) { p.tracks[(size_t) t].insert = r - 200; for (auto& c : p.clips) if (c.track == t) c.insert = -1; });
                 else if (r >= 300) { st.edit ([&] (Project& p) { p.tracks[(size_t) t].height = r == 300 ? 0.6f : (r == 301 ? 1.0f : 1.8f); }); updateScrollbars(); }
             });
         }

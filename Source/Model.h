@@ -37,6 +37,7 @@ struct Note
     float velocity = 0.8f;
     float pan = 0.0f;
     bool slide = false;   // glide from the previous note (808s / leads)
+    bool slideFull = false;     // the slide takes its whole length and never sounds on its own (FL Studio imports)
     float probability = 1.0f;   // chance the note plays each time (step probability)
     float fine = 0.0f;    // fine pitch in cents (-100..100)
     float modX = 0.5f;    // per-note filter cutoff (0.5 = unchanged, 0 = 4 octaves down, 1 = 4 octaves up)
@@ -446,6 +447,7 @@ struct Clip
     int pattern = 0;
     int asset = -1;
     double offsetSec = 0;    // where in the audio the clip starts
+    int insert = -1;         // mixer insert of this clip (-1 = its Playlist track's insert; FL routes every clip on its own)
     float gain = 1.0f;       // audio clip gain
     float pitch = 0;         // semitones (audio: resample)
     bool reverse = false;
@@ -483,6 +485,7 @@ struct MixerTrack
 {
     String name;
     float volume = 0.8f, pan = 0.0f, width = 1.0f;
+    std::array<float, 3> eqGain {}, eqFreq { 90.0f, 658.0f, 7176.0f };      // track EQ after the effects: low shelf, peak, high shelf (0 dB = off)
     bool mute = false, solo = false, invert = false;
     int route = 0;                              // 0 = master; -1 = nowhere
     std::array<Send, kMaxSends> sends {};       // level 0 = unused
@@ -566,7 +569,7 @@ struct Snapshot
     std::vector<Clip> clips;
     std::vector<std::shared_ptr<AudioAsset>> assets;
     std::array<PlaylistTrack, kNumPlaylistTracks> tracks;
-    struct Mix { String name; float volume, pan, width; bool mute, solo, invert; int route; std::array<Send, kMaxSends> sends; Colour colour; std::array<float, kSlotsPerTrack> slotMix; };
+    struct Mix { String name; float volume, pan, width; bool mute, solo, invert; int route; std::array<Send, kMaxSends> sends; Colour colour; std::array<float, kSlotsPerTrack> slotMix; std::array<float, 3> eqGain, eqFreq; };
     std::vector<Mix> mixer;
     double bpm; int key, scale; float swing;
     std::map<int, String> keyLabels;
@@ -577,7 +580,7 @@ struct Snapshot
     {
         Snapshot s;
         s.channels = p.channels; s.patterns = p.patterns; s.clips = p.clips; s.assets = p.assets; s.tracks = p.tracks;
-        for (auto& m : p.mixer) s.mixer.push_back ({ m->name, m->volume, m->pan, m->width, m->mute, m->solo, m->invert, m->route, m->sends, m->colour, m->slotMix });
+        for (auto& m : p.mixer) s.mixer.push_back ({ m->name, m->volume, m->pan, m->width, m->mute, m->solo, m->invert, m->route, m->sends, m->colour, m->slotMix, m->eqGain, m->eqFreq });
         s.bpm = p.bpm; s.key = p.key; s.scale = p.scale; s.swing = p.swing; s.keyLabels = p.keyLabels; s.markers = p.markers;
         return s;
     }
@@ -588,7 +591,7 @@ struct Snapshot
         {
             auto& m = *p.mixer[i]; auto& s = mixer[i];
             m.name = s.name; m.volume = s.volume; m.pan = s.pan; m.width = s.width; m.mute = s.mute; m.solo = s.solo;
-            m.route = s.route; m.sends = s.sends; m.colour = s.colour; m.invert = s.invert; m.slotMix = s.slotMix;
+            m.route = s.route; m.sends = s.sends; m.colour = s.colour; m.invert = s.invert; m.slotMix = s.slotMix; m.eqGain = s.eqGain; m.eqFreq = s.eqFreq;
         }
         p.bpm = bpm; p.key = key; p.scale = scale; p.swing = swing; p.keyLabels = keyLabels; p.markers = markers;
     }

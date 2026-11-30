@@ -6,7 +6,7 @@ class ZoneStudiosApp : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override    { return "Zone Studios"; }
-    const juce::String getApplicationVersion() override { return "2.0.0"; }
+    const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     bool moreThanOneInstanceAllowed() override          { return true; }   // the plugin-scan helper is a second copy of the app
 
     void initialise (const juce::String& commandLine) override
@@ -51,8 +51,12 @@ public:
             main->onTitleChanged = [this] (const juce::String& t) { if (getName() != t) setName (t); };
             setContentOwned (main, true);
             setResizable (true, true);
-            setResizeLimits (1280, 760, 6000, 4000);
-            centreWithSize (getWidth(), getHeight());
+            // small or scaled laptop screens (1080p at 150% is only 1280 x 720): never be bigger than the usable screen
+            const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+            auto area = display != nullptr ? display->userArea : juce::Rectangle<int> (1280, 760);
+            area = area.withTrimmedTop (36).reduced (8);      // room for the native title bar and borders
+            setResizeLimits (juce::jmin (1280, area.getWidth()), juce::jmin (760, area.getHeight()), 6000, 4000);
+            setBounds (area.withSizeKeepingCentre (juce::jmin (getWidth(), area.getWidth()), juce::jmin (getHeight(), area.getHeight())));
             setVisible (true);
         }
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }

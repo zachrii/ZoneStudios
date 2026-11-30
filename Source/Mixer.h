@@ -40,6 +40,8 @@ public:
         : DocumentWindow ("Plugin manager - scan your AU / VST3 plugins", col::panel, DocumentWindow::closeButton), st (s), onClosed (std::move (closed))
     {
         setUsingNativeTitleBar (true);
+        // Waves can need minutes: an earlier scan that gave up must not keep the whole collection hidden
+        for (auto& f : st.knownPlugins.getBlacklistedFiles()) if (f.containsIgnoreCase ("WaveShell")) st.knownPlugins.removeFromBlacklist (f);
         auto* list = new PluginListComponent (st.pluginFormats, st.knownPlugins, AppState::appDataDir().getChildFile ("scan-crash-guard.txt"), nullptr, true);
         setContentOwned (list, true);
         if (Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr) centreWithSize (780, 540); else setSize (780, 540);
@@ -64,14 +66,14 @@ public:
         addAndMakeVisible (fader); addAndMakeVisible (pan); addAndMakeVisible (mute); addAndMakeVisible (solo);
         addAndMakeVisible (widthK); addAndMakeVisible (inv);
         widthK.setRange (0, 2); widthK.setDoubleClickReturnValue (true, 1.0);
-        setHelp (widthK, "Stereo separation: left = mono, centre = normal, right = extra wide (double-click resets)");
+        setHelp (widthK, "Stereo separation: left = extra wide, centre = normal, right = mono (double-click resets)");
         widthK.onDragStart = [this] { st.checkpoint(); };
-        widthK.onValueChange = [this] { st.edit ([this] (Project& p) { p.mixer[(size_t) track]->width = (float) widthK.getValue(); }); };
+        widthK.onValueChange = [this] { st.edit ([this] (Project& p) { p.mixer[(size_t) track]->width = (float) (2.0 - widthK.getValue()); }); };
         inv.setButtonText (CharPointer_UTF8 ("\xc3\x98")); inv.setClickingTogglesState (true);
         setHelp (inv, "Polarity (phase) invert - fixes thin-sounding layered kicks or two-mic recordings");
         inv.onClick = [this] { st.edit ([this] (Project& p) { p.mixer[(size_t) track]->invert = inv.getToggleState(); }); };
         fader.setSliderStyle (Slider::LinearVertical); fader.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
-        fader.setRange (0.0, 1.25); fader.setSkewFactor (0.6); fader.setDoubleClickReturnValue (true, 0.8);
+        fader.setRange (0.0, 2.0); fader.setSkewFactor (0.45); fader.setDoubleClickReturnValue (true, 0.8);
         pan.setRange (-1.0, 1.0); pan.setDoubleClickReturnValue (true, 0.0);
         mute.setButtonText ("M"); solo.setButtonText ("S");
         mute.setClickingTogglesState (true); solo.setClickingTogglesState (true);
@@ -91,7 +93,7 @@ public:
         auto& mt = *st.project.mixer[(size_t) track];
         fader.setValue (mt.volume, dontSendNotification); pan.setValue (mt.pan, dontSendNotification);
         mute.setToggleState (mt.mute, dontSendNotification); solo.setToggleState (mt.solo, dontSendNotification);
-        widthK.setValue (mt.width, dontSendNotification); inv.setToggleState (mt.invert, dontSendNotification);
+        widthK.setValue (2.0 - mt.width, dontSendNotification); inv.setToggleState (mt.invert, dontSendNotification);
         repaint();
     }
 
@@ -246,7 +248,7 @@ private:
         if (std::abs (fader.getValue() - mt.volume) > 1e-4 && ! fader.isMouseButtonDown()) fader.setValue (mt.volume, dontSendNotification);
         if (std::abs (pan.getValue() - mt.pan) > 1e-4 && ! pan.isMouseButtonDown()) pan.setValue (mt.pan, dontSendNotification);
         repaint (meterRect().toNearestInt().expanded (4).withTop (meterRect().toNearestInt().getY() - 14));
-        if (std::abs (widthK.getValue() - mt.width) > 1e-4 && ! widthK.isMouseButtonDown()) widthK.setValue (mt.width, dontSendNotification);
+        if (std::abs (2.0 - widthK.getValue() - mt.width) > 1e-4 && ! widthK.isMouseButtonDown()) widthK.setValue (2.0 - mt.width, dontSendNotification);
         repaint (0, 18, getWidth(), 16);
     }
     AppState& st; int track;
@@ -301,9 +303,16 @@ public:
             pb->onClick = [this, i] { st.edit ([&] (Project& p) { p.mixer[(size_t) st.selectedMixer]->sends[(size_t) i].pre = preBtns[i]->getToggleState(); }); };
             side.addAndMakeVisible (pb);
         }
+        for (int k = 0; k < 3; ++k)
+        {
+            auto& q = eqKnobs[(size_t) k]; side.addAndMakeVisible (q); q.setRange (-18, 18, 0.1); q.setDoubleClickReturnValue (true, 0); q.setTitle (k == 0 ? "Low" : k == 1 ? "Mid" : "High");
+            q.onDragStart = [this] { st.checkpoint(); };
+            q.onValueChange = [this, k] { st.edit ([&] (Project& p) { p.mixer[(size_t) st.selectedMixer]->eqGain[(size_t) k] = (float) eqKnobs[(size_t) k].getValue(); }); };
+            setHelp (q, String (k == 0 ? "Low" : k == 1 ? "Mid" : "High") + " of this track's EQ (after the effects), -18 to +18 dB. Double-click = off");
+        }
         side.addAndMakeVisible (width); width.setRange (0, 2); width.setDoubleClickReturnValue (true, 1.0);
-        width.onValueChange = [this] { st.edit ([&] (Project& p) { p.mixer[(size_t) st.selectedMixer]->width = (float) width.getValue(); }); };
-        setHelp (width, "Stereo width: 0 = mono, 1 = normal, 2 = extra wide");
+        width.onValueChange = [this] { st.edit ([&] (Project& p) { p.mixer[(size_t) st.selectedMixer]->width = (float) (2.0 - width.getValue()); }); };
+        setHelp (width, "Stereo separation: left = extra wide, centre = normal, right = mono");
         st.addChangeListener (this);
         st.onPluginRemoving = [this] (AudioProcessor* p) { closeEditorFor (p); };
         refreshSide();
@@ -427,7 +436,7 @@ private:
         r.removeFromTop (22);
         for (int i = 0; i < kMaxSends; ++i) { auto row = r.removeFromTop (30); sendKnobs[i]->setBounds (row.removeFromRight (30)); preBtns[i]->setBounds (row.removeFromRight (52).reduced (2, 5)); sendBoxes[i]->setBounds (row.withTrimmedRight (4).reduced (0, 2)); r.removeFromTop (2); }
         r.removeFromTop (20);
-        width.setBounds (r.removeFromTop (40).removeFromLeft (40));
+        { auto row = r.removeFromTop (40); width.setBounds (row.removeFromLeft (40)); row.removeFromLeft (28); for (auto& q : eqKnobs) { q.setBounds (row.removeFromLeft (40)); row.removeFromLeft (4); } }
         side.repaint();
     }
 
@@ -444,7 +453,7 @@ private:
             g.drawText ("EFFECTS  (click a slot to add / open)", 10, 30, getWidth() - 20, 14, Justification::centredLeft);
             auto y = owner->outBox.getY() - 18; g.drawText ("OUTPUT", 10, y, 200, 14, Justification::centredLeft);
             y = owner->sendBoxes[0]->getY() - 18; g.drawText ("SENDS (post-fader)", 10, y, 200, 14, Justification::centredLeft);
-            y = owner->width.getY() - 16; g.drawText ("STEREO WIDTH", 10, y, 200, 14, Justification::centredLeft);
+            y = owner->width.getY() - 16; g.drawText ("STEREO", 10, y, 66, 14, Justification::centredLeft); g.drawText ("EQ  LOW / MID / HIGH", 78, y, 160, 14, Justification::centredLeft);
             g.setFont (zfont (11.0f)); g.setColour (col::dim);
             g.drawFittedText ("Tip: select a track, then click the little arrow under another track to route or send to it. Put Zone Comp's SIDECHAIN on your kick to make the 808 duck.",
                               Rectangle<int> (10, owner->width.getBottom() + 8, getWidth() - 20, 60), Justification::topLeft, 4);
@@ -495,7 +504,8 @@ private:
             sendKnobs[i]->setEnabled (t != 0 && sd.level > 0);
             preBtns[i]->setToggleState (sd.pre, dontSendNotification); preBtns[i]->setEnabled (t != 0 && sd.level > 0);
         }
-        width.setValue (mt.width, dontSendNotification);
+        width.setValue (2.0 - mt.width, dontSendNotification);
+        for (size_t k = 0; k < 3; ++k) eqKnobs[k].setValue (mt.eqGain[k], dontSendNotification);
         for (auto* s : stripComps) s->repaint();
         sideImpl.repaint();
     }
@@ -725,7 +735,7 @@ private:
     ComboBox outBox;
     OwnedArray<ComboBox> sendBoxes;
     OwnedArray<MiniKnob> sendKnobs;
-    MiniKnob width { true };
+    MiniKnob width { true }; std::array<MiniKnob, 3> eqKnobs { MiniKnob { true }, MiniKnob { true }, MiniKnob { true } };
     OwnedArray<PluginWindow> windows;
     MemoryBlock copiedState; String copiedName;
     OwnedArray<ToggleButton> preBtns;

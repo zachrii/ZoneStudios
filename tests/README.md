@@ -1,10 +1,10 @@
 # Zone Studios tests
 
-25 C++ programs. Each one prints `PASS` / `FAIL` lines and ends with `ALL PASS` or `N FAILED` (the exit code is the number of failures).
+28 C++ programs. Each one prints `PASS` / `FAIL` lines and ends with `ALL PASS` or `N FAILED` (the exit code is the number of failures).
 
 | Kind | Files |
 |---|---|
-| Run by `runall.sh` (22) | sampler_test e2e fltest ui_sampler ui_browser index_test pads_test lanes_test takes_test app_test fx2_test synth_test env808_test plugload_test wm_test app_wm_test ui_tokens_test plugin_state_test hidpi_test typing_test nav_test roundtrip_test |
+| Run by `runall.sh` (25) | sampler_test e2e fltest ui_sampler ui_browser index_test pads_test lanes_test takes_test app_test fx2_test synth_test env808_test plugload_test wm_test app_wm_test ui_tokens_test plugin_state_test hidpi_test typing_test nav_test roundtrip_test fl_pitch_test vocal_test safety_test |
 | Run by hand | `perf_test` (slow, timing), `portable` (moves the practice projects to another folder and reopens them) |
 | Not a test | `shots.cpp`: renders the app screenshots used on the website into `website/src/assets/img` |
 

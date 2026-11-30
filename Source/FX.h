@@ -979,6 +979,8 @@ public:
 // ------------------------------------------------------------------------------------------------ factory
 } // namespace zs
 #include "FX2.h"
+#include "EQ7.h"
+#include "VocalFX.h"
 namespace zs
 {
 
@@ -986,7 +988,8 @@ struct FXInfo { const char* id; const char* name; const char* blurb; };
 inline const std::vector<FXInfo>& zoneFXList()
 {
     static const std::vector<FXInfo> v {
-        { "eq", "Zone EQ", "Shape the tone" }, { "comp", "Zone Comp", "Compressor with sidechain" },
+        { "eq7", "Zone EQ 7", "7-band EQ, cuts up to 48 dB" }, { "comp2", "Zone Comp 2", "Compressor with knee types" },
+        { "delay2", "Zone Delay 2", "Echo in steps, panned, ping-pong" }, { "stereo", "Zone Stereo", "Width, L / R delay, polarity" }, { "max", "Zone Max", "3-band maximizer" }, { "eq", "Zone EQ", "Simple 3-band tone" }, { "comp", "Zone Comp", "Compressor with sidechain" },
         { "verb", "Zone Verb", "Reverb" }, { "delay", "Zone Delay", "Tempo-synced delay" },
         { "limiter", "Zone Limiter", "Loudness / safety limiter" }, { "venom", "Venom", "Distortion" },
         { "fangsplit", "Fang Split", "Transient / sustain splitter" }, { "coiltime", "Coil Time", "Gate, pump, stutter, tape stop" },
@@ -1001,6 +1004,11 @@ inline const std::vector<FXInfo>& zoneFXList()
 }
 inline std::unique_ptr<ZoneFX> createZoneFX (const String& id)
 {
+    if (id == "eq7") return std::make_unique<ZoneEQ7>();
+    if (id == "comp2") return std::make_unique<ZoneComp2>();
+    if (id == "delay2") return std::make_unique<ZoneDelay2>();
+    if (id == "stereo") return std::make_unique<ZoneStereo>();
+    if (id == "max") return std::make_unique<ZoneMax>();
     if (id == "eq") return std::make_unique<ZoneEQ>();
     if (id == "comp") return std::make_unique<ZoneComp>();
     if (id == "verb") return std::make_unique<ZoneVerb>();
