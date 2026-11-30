@@ -9,18 +9,18 @@ Scanning, adding instruments and effects, and missing plugins.
 0:12 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Your own plugins (AU and VST3)", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Your own plugins (AU and VST3)", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 9 s | Open Plugin database > Installed plugins, double-click an instrument. | Plugin database - box 5, 285, 220, 22 on app-playlist.png | Plugin database | Scan once, and your instruments show up in the browser. VST3 works on Mac and Windows, Audio Units on Mac. |
+| 1 | 0:03 | 9 s | Open Plugin database > Installed plugins, double-click an instrument. | Plugin database - box 62, 262, 232, 20 on app-playlist.png | Plugin database | Scan once, and your instruments show up in the browser. VST3 works on Mac and Windows, Audio Units on Mac. |
 
 ## Full narration
 Scan once, and your instruments show up in the browser. VST3 works on Mac and Windows, Audio Units on Mac.
@@ -33,7 +33,7 @@ Scan once, and your instruments show up in the browser. VST3 works on Mac and Wi
 
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 plugins.vtt and plugins.srt in this folder (generated from the narration and scene timing).

@@ -1,0 +1,5 @@
+- A completely new design called Coil, with every shortcut the same
+- FL Studio projects and vocal presets sound much closer
+- Six new effects, including a 7-band EQ and a maximizer
+- Zone Studios now tells you when there is a new version
+- Safer saving, fewer crashes, notes no longer hang

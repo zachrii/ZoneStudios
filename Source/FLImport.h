@@ -754,14 +754,32 @@ inline bool nativeState (const String& n, const MemoryBlock& data, MemoryBlock& 
         ZoneComp2 c; *c.thresh = (float) v (1) / 10.0f; *c.ratio = (float) v (2) / 10.0f; *c.gain = (float) v (3) / 10.0f; *c.attack = (float) v (4) / 10.0f; *c.release = (float) v (5); *c.knee = v (6) % 4;
         c.getStateInformation (out); return true;
     }
+    if (n == "fruity reeverb 2")
+    {
+        // version, low cut, high cut, predelay, room, diffusion, decay (tenths of a second), ..., 11 dry, 12 early, 13 wet.
+        // shortcut: fitted to one short room (1.1 s) measured in FL; long reverbs keep the defaults until one is measured
+        if (count < 15 || ! in (6, 1, 20) || v (11) != 128 || ! in (13, 0, 128)) return false;
+        ZoneVerb c; *c.size = 0.277f * (float) v (6) / 11.0f; *c.mix = 0.73f * (float) v (13) / 128.0f; c.getStateInformation (out); return true;
+    }
+    if (n == "fruity flangus")
+    {
+        // version, depth, speed, delay, spread, cross, dry, wet. Measured from an FL export of a vocal with it on: dry stays in front, one very slow
+        // sweep (144 s, 0-3.6 ms) on the left, a little crossfeed. shortcut: speed isn't decoded; when the dry is down it stays the chorus it was
+        if (count < 8 || ! in (1, 0, 1024) || ! in (6, 64, 128) || ! in (7, -128, 128) || ! in (5, -128, 128)) return false;
+        ZoneFlange c; *c.period = 144.0f; *c.sweep = (float) v (1) / 512.0f * 3.6f; *c.dry = (float) v (6) / 128.0f; *c.wet = -0.3f * (float) v (7) / 128.0f; *c.cross = (float) v (5) / 512.0f; *c.right = 0.0f;
+        c.getStateInformation (out); return true;
+    }
     if (n == "soundgoodizer")
     {
-        // version, which of the four sounds, amount. shortcut: fitted by measurement to one real vocal exported from FL (sound C);
-        // A, B and D use the same settings until there is an FL export of them to measure
+        // version, which of the four sounds, amount. shortcut: fitted by measurement to real vocals exported from FL (sounds B and C);
+        // A and D use C's settings until there is an FL export of them to measure
         if (count < 3 || ! in (1, 0, 3) || ! in (2, 0, 1000)) return false;
-        ZoneMax c; *c.lowX = 268.4f; *c.highX = 3790.0f; *c.ratio = 2.15f; *c.attack = 18.8f; *c.release = 21.6f;
-        const float g[] { 12.98f, 11.64f, 16.51f }, t[] { -3.3f, 0, -0.2f }, p[] { 12.0f, 11.79f, 11.44f };
-        for (size_t k = 0; k < 3; ++k) { *c.gain[k] = g[k]; *c.th[k] = t[k]; *c.post[k] = p[k]; }
+        struct Fit { float lowX, highX, ratio, attack, release, g[3], t[3], p[3]; };
+        static const Fit fitB { 140.0f, 3680.3f, 1.2f, 5.42f, 75.1f, { -0.92f, 5.78f, 4.98f }, { 0, -4.88f, -7.54f }, { 6.7f, 1.96f, 1.79f } };
+        static const Fit fitC { 268.4f, 3790.0f, 2.15f, 18.8f, 21.6f, { 12.98f, 11.64f, 16.51f }, { -3.3f, 0, -0.2f }, { 12.0f, 11.79f, 11.44f } };
+        const auto& f = v (1) == 1 ? fitB : fitC;
+        ZoneMax c; *c.lowX = f.lowX; *c.highX = f.highX; *c.ratio = f.ratio; *c.attack = f.attack; *c.release = f.release;
+        for (size_t k = 0; k < 3; ++k) { *c.gain[k] = f.g[k]; *c.th[k] = f.t[k]; *c.post[k] = f.p[k]; }
         *c.mix = (float) v (2) / 1000.0f; c.getStateInformation (out); return true;
     }
     if (n == "maximus")
@@ -824,7 +842,8 @@ inline Resolved resolve (AppState& st, const Plugin& p)
         r.settingsLost = ! convertState (w, found, r.state);      // VST2 / CLAP, or a different format on this Mac
         return r;
     }
-    const auto id = zoneEffectFor (p.internalName);
+    auto id = zoneEffectFor (p.internalName);
+    if (p.internalName.equalsIgnoreCase ("Fruity Flangus")) { MemoryBlock fl; if (nativeState ("fruity flangus", p.data, fl)) id = "flange"; }
     if (id.isNotEmpty()) { r.desc = zoneFXDescription (id); r.ok = r.desc.name.isNotEmpty(); r.isZone = true; nativeState (p.internalName.toLowerCase(), p.data, r.state); }
     return r;
 }

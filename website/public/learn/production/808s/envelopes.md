@@ -11,13 +11,13 @@ DAHDSR envelopes, curves, and the pitch envelope that gives 808s their punch.
 0:29 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Volume and pitch envelopes (the 808 drop)", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Volume and pitch envelopes (the 808 drop)", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
@@ -37,7 +37,7 @@ Four pages shape the sound over time: volume, pitch, filter and an LFO. On the p
 
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 envelopes.vtt and envelopes.srt in this folder (generated from the narration and scene timing).

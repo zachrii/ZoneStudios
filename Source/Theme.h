@@ -12,8 +12,10 @@ using namespace juce;
 // the closer they are to the user (0 = app background ... 4 = hover); the accent is the only saturated colour.
 namespace tok
 {
-    // two looks share every token: "Anaconda" (the original red snake look, default) and "Studio" (neutral charcoal)
-    inline bool anaconda = true;
+    // three looks share every token: "Coil" (the default: petrol, bone and coral, its own layout and shapes),
+    // "Anaconda" (the original red snake look) and "Studio" (neutral charcoal)
+    enum Look { StudioLook = 0, AnacondaLook = 1, CoilLook = 2 };
+    inline bool anaconda = true, coil = false;
     // surfaces (0 = app background, 1 = window body, 2 = title bars / headers, 3 = controls / selected, 4 = hover)
     inline Colour surface0 { 0xff070203 }, surface1 { 0xff0f0506 }, surface2 { 0xff1a0809 }, surface3 { 0xff230b0d }, surface4 { 0xff2e1012 };
     inline Colour border { 0xff34121a }, borderStrong { 0xff4a1a22 }, gridLine { 0xff1f0a0c }, gridBar { 0xff3a1016 };
@@ -23,10 +25,19 @@ namespace tok
     inline Colour good { 0xff7bd88f }, warn { 0xffd8a24a }, danger { 0xffff2020 }, record { 0xffff7a2e }, meterLow { 0xffff1f3d }, meterMid { 0xffff7a2e }, meterHigh { 0xffffd060 };
     inline Colour stepOn { 0xffff1f3d }, stepOff { 0xff241012 }, stepOffAlt { 0xff2e1416 };
     inline int lookVersion = 0;
-    inline void applyLook (bool snake)
+    inline void applyLook (int look)
     {
-        anaconda = snake;
-        if (snake)
+        anaconda = look == AnacondaLook; coil = look == CoilLook;
+        if (coil)
+        {
+            surface0 = Colour (0xff071014); surface1 = Colour (0xff0d181d); surface2 = Colour (0xff132229); surface3 = Colour (0xff1b2e36); surface4 = Colour (0xff253d47);
+            border = Colour (0xff21363f); borderStrong = Colour (0xff36545f); gridLine = Colour (0xff12232a); gridBar = Colour (0xff26434d);
+            text = Colour (0xffeef3ec); textMuted = Colour (0xff9fb5b6); textFaint = Colour (0xff718a8e); bone = Colour (0xffefe3cf);
+            good = Colour (0xff4fdc9b); warn = Colour (0xfff2c14e); danger = Colour (0xffff4d4d); record = Colour (0xffff5d5d);
+            meterLow = Colour (0xff2fd0a5); meterMid = Colour (0xfff2c14e); meterHigh = Colour (0xffff5a3c);
+            stepOn = Colour (0xffff6a45); stepOff = Colour (0xff1b2e36); stepOffAlt = Colour (0xff22404a);
+        }
+        else if (anaconda)
         {
             surface0 = Colour (0xff070203); surface1 = Colour (0xff0f0506); surface2 = Colour (0xff1a0809); surface3 = Colour (0xff230b0d); surface4 = Colour (0xff2e1012);
             border = Colour (0xff34121a); borderStrong = Colour (0xff4a1a22); gridLine = Colour (0xff1f0a0c); gridBar = Colour (0xff3a1016);
@@ -52,7 +63,18 @@ namespace tok
     constexpr float stroke = 1.0f, strokeStrong = 1.5f, focusRing = 2.0f;
     // type scale (points at 100% interface size)
     constexpr float fsCaption = 10.5f, fsSmall = 11.5f, fsBody = 12.5f, fsTitle = 13.0f, fsHeading = 15.0f, fsDisplay = 22.0f, fsMono = 12.0f;
-    inline Font font (float size, bool bold = false) { return Font (FontOptions (size, bold ? Font::bold : Font::plain)); }
+    // a typeface of our own choosing on each system (JUCE falls back to its default when one is missing)
+    inline Font font (float size, bool bold = false)
+    {
+       #if JUCE_MAC
+        static const String face ("Avenir Next");
+       #elif JUCE_WINDOWS
+        static const String face ("Bahnschrift");
+       #else
+        static const String face (Font::getDefaultSansSerifFontName());
+       #endif
+        return coil ? Font (FontOptions (face, size * 1.06f, bold ? Font::bold : Font::plain)) : Font (FontOptions (size, bold ? Font::bold : Font::plain));
+    }
     inline Font mono (float size = fsMono) { return Font (FontOptions (Font::getDefaultMonospacedFontName(), size, Font::plain)); }
     // motion (ms). reducedMotion turns every UI animation off (Options > Interface > Reduce motion)
     constexpr int motionFast = 120, motionNormal = 180, motionSlow = 260;
@@ -84,7 +106,10 @@ namespace col
         static const std::vector<ThemeDef> studio { { "Zone Red", 0xffe5323e, 0xffef7a3c, 0xff5a1a20 }, { "Signal Green", 0xff3ec27a, 0xffd8c23a, 0xff1d4a32 },
                                                     { "Amber", 0xffe8a33a, 0xffef6a3a, 0xff4e3a16 }, { "Cobalt", 0xff4a8fef, 0xff9b7bff, 0xff1c3556 },
                                                     { "Violet", 0xffa070ff, 0xffe06ca5, 0xff36245a } };
-        return tok::anaconda ? snake : studio;
+        static const std::vector<ThemeDef> coil { { "Molten Coral", 0xffff6a45, 0xffffb454, 0xff1c4a50 }, { "Jade", 0xff3ddc97, 0xffd6f24a, 0xff12503f },
+                                                  { "Desert Gold", 0xfff0c36a, 0xffff8a5c, 0xff4a4024 }, { "Moon Scale", 0xff8fb8ff, 0xffc59bff, 0xff24406a },
+                                                  { "Orchid Viper", 0xffe58ad6, 0xff8fd3ff, 0xff4a2a58 } };
+        return tok::coil ? coil : tok::anaconda ? snake : studio;
     }
     inline uint32 scaleBase = 0xff8c0f1c;
     inline int themeIndex = 0;
@@ -95,7 +120,7 @@ namespace col
         accent = Colour (t.accent); ember = Colour (t.ember); scaleBase = t.scale; ++themeVersion;
     }
 
-    inline void applyLook (bool snake) { tok::applyLook (snake); applyTheme (themeIndex); }
+    inline void applyLook (int look) { tok::applyLook (look); applyTheme (themeIndex); }
 
     inline Colour channelColour (int i)
     {
@@ -103,7 +128,9 @@ namespace col
                                          Colour (0xff3fb5c4), Colour (0xff5b8def), Colour (0xff9d7bff), Colour (0xffe06ca5) };
         static const Colour snake[] = { Colour (0xffff1f3d), Colour (0xffff7a2e), Colour (0xffd8a24a), Colour (0xffb83cff),
                                         Colour (0xff3cc7ff), Colour (0xff7bd88f), Colour (0xffff4fa3), Colour (0xffe9d2c8) };
-        return (tok::anaconda ? snake : studio)[i % 8];
+        static const Colour coil[] = { Colour (0xffff6a45), Colour (0xfff2c14e), Colour (0xff3ddc97), Colour (0xff4fc3d9),
+                                       Colour (0xff8fb8ff), Colour (0xffc59bff), Colour (0xffe58ad6), Colour (0xffefe3cf) };
+        return (tok::coil ? coil : tok::anaconda ? snake : studio)[i % 8];
     }
 }
 namespace tok
@@ -192,6 +219,51 @@ inline void fastText (Graphics& g, const String& text, Rectangle<int> r, float s
     TextCache::instance().get (text, size, bold, r.getWidth(), r.getHeight(), j).draw (g, AffineTransform::translation ((float) r.getX(), (float) r.getY()));
 }
 
+// ------------------------------------------------------------------------------------------------ Coil shapes
+namespace coil
+{
+    // one snake scale: flat shoulders, rounded sides, a point at the bottom
+    inline Path scale (Rectangle<float> r)
+    {
+        Path p; const float w = r.getWidth(), h = r.getHeight(), s = jmin (4.0f, w * 0.2f);
+        p.startNewSubPath (r.getX() + s, r.getY()); p.lineTo (r.getRight() - s, r.getY());
+        p.quadraticTo (r.getRight(), r.getY(), r.getRight(), r.getY() + s);
+        p.lineTo (r.getRight(), r.getY() + h * 0.52f);
+        p.quadraticTo (r.getRight() - w * 0.06f, r.getY() + h * 0.86f, r.getCentreX(), r.getBottom());
+        p.quadraticTo (r.getX() + w * 0.06f, r.getY() + h * 0.86f, r.getX(), r.getY() + h * 0.52f);
+        p.lineTo (r.getX(), r.getY() + s); p.quadraticTo (r.getX(), r.getY(), r.getX() + s, r.getY());
+        p.closeSubPath(); return p;
+    }
+    // two opposite corners rounded, two nearly square: every button and panel shares this cut
+    inline Path leaf (Rectangle<float> r, float big, float small = 2.5f)
+    {
+        big = jmin (big, jmin (r.getWidth(), r.getHeight()) * 0.5f); small = jmin (small, big);
+        Path p; const float x = r.getX(), y = r.getY(), R = r.getRight(), B = r.getBottom();
+        p.startNewSubPath (x + big, y); p.lineTo (R - small, y); p.quadraticTo (R, y, R, y + small);
+        p.lineTo (R, B - big); p.quadraticTo (R, B, R - big, B); p.lineTo (x + small, B); p.quadraticTo (x, B, x, B - small);
+        p.lineTo (x, y + big); p.quadraticTo (x, y, x + big, y); p.closeSubPath(); return p;
+    }
+    // a tapered ring from a tail to a head, with a slit eye in the head: used by every knob
+    inline void ring (Graphics& g, float cx, float cy, float rad, float from, float to, float thick, Colour c)
+    {
+        if (std::abs (to - from) > 0.02f)
+        {
+            Path body; const int n = jlimit (6, 40, (int) (std::abs (to - from) * rad * 0.7f)); std::vector<Point<float>> in;
+            for (int i = 0; i <= n; ++i)
+            {
+                const float t = (float) i / (float) n, a = from + (to - from) * t, half = thick * (0.18f + 0.42f * t), s = std::sin (a), k = -std::cos (a);
+                const Point<float> o (cx + (rad + half) * s, cy + (rad + half) * k); if (i == 0) body.startNewSubPath (o); else body.lineTo (o);
+                in.push_back ({ cx + (rad - half) * s, cy + (rad - half) * k });
+            }
+            for (size_t i = in.size(); i-- > 0;) body.lineTo (in[i]);
+            body.closeSubPath(); g.setColour (c); g.fillPath (body);
+        }
+        const float hx = cx + rad * std::sin (to), hy = cy - rad * std::cos (to), hr = thick * 0.82f;
+        g.setColour (c.brighter (0.25f)); g.fillEllipse (hx - hr, hy - hr, hr * 2, hr * 2);
+        if (hr > 1.6f) { Path slit; slit.addEllipse (-hr * 0.22f, -hr * 0.62f, hr * 0.44f, hr * 1.24f); g.setColour (tok::surface0); g.fillPath (slit, AffineTransform::rotation (to).translated (hx, hy)); }
+    }
+}
+
 class ZoneLAF : public LookAndFeel_V4
 {
 public:
@@ -274,6 +346,14 @@ public:
         if (! b.isEnabled()) c = tok::surface2;
         else if (down) c = on ? col::accent.darker (0.2f) : tok::surface2;
         else if (over) c = on ? col::accent.brighter (0.08f) : tok::surface4;
+        if (tok::coil)
+        {
+            auto shape = coil::leaf (r, 9.0f);
+            ColourGradient gr (c.brighter (on ? 0.12f : 0.06f), 0, r.getY(), c.darker (0.12f), 0, r.getBottom(), false); g.setGradientFill (gr); g.fillPath (shape);
+            g.setColour (on ? col::accent.brighter (0.2f) : (over ? tok::borderStrong : tok::border)); g.strokePath (shape, PathStrokeType (1.0f));
+            focusRing (g, b, r, 8.0f);
+            return;
+        }
         g.setColour (c); g.fillRoundedRectangle (r, tok::radiusSm);
         g.setColour (on ? col::accent.brighter (0.15f) : (over ? tok::borderStrong : tok::border));
         g.drawRoundedRectangle (r, tok::radiusSm, 1.0f);
@@ -290,8 +370,9 @@ public:
     {
         auto r = Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
         const bool over = box.isMouseOver (true);
-        g.setColour (down ? tok::surface2 : (over ? tok::surface4 : tok::surface3)); g.fillRoundedRectangle (r, tok::radiusSm);
-        g.setColour (over ? tok::borderStrong : tok::border); g.drawRoundedRectangle (r, tok::radiusSm, 1.0f);
+        const auto shape = [&] { if (tok::coil) return coil::leaf (r, 9.0f); Path q; q.addRoundedRectangle (r, tok::radiusSm); return q; }();
+        g.setColour (down ? tok::surface2 : (over ? tok::surface4 : tok::surface3)); g.fillPath (shape);
+        g.setColour (over ? tok::borderStrong : tok::border); g.strokePath (shape, PathStrokeType (1.0f));
         Path p; const float ax = (float) w - 12.0f, ay = h * 0.5f;
         p.startNewSubPath (ax - 3.5f, ay - 1.5f); p.lineTo (ax, ay + 2.0f); p.lineTo (ax + 3.5f, ay - 1.5f);
         g.setColour (tok::textMuted); g.strokePath (p, PathStrokeType (1.4f, PathStrokeType::curved, PathStrokeType::rounded));
@@ -307,6 +388,21 @@ public:
         const float ang = a0 + pos * (a1 - a0);
         const bool bip = (bool) s.getProperties().getWithDefault ("bipolar", false);
         const float from = bip ? (a0 + a1) * 0.5f : a0;
+        if (tok::coil)
+        {
+            const float th = jmax (2.2f, r * 0.2f), rad = r - th * 0.85f;
+            Path bed; bed.addCentredArc (cx, cy, rad, rad, 0, a0, a1, true);
+            g.setColour (tok::surface3); g.strokePath (bed, PathStrokeType (th * 0.5f, PathStrokeType::curved, PathStrokeType::rounded));
+            const float cap = rad - th * 0.95f;
+            if (cap > 3.0f)
+            {
+                ColourGradient cg (s.isMouseOverOrDragging() ? tok::surface4.brighter (0.1f) : tok::surface4, cx - cap * 0.4f, cy - cap, tok::surface1, cx + cap * 0.4f, cy + cap, false);
+                g.setGradientFill (cg); g.fillEllipse (cx - cap, cy - cap, cap * 2, cap * 2); g.setColour (tok::borderStrong.withAlpha (0.7f)); g.drawEllipse (cx - cap, cy - cap, cap * 2, cap * 2, 1.0f);
+            }
+            coil::ring (g, cx, cy, rad, from, ang, th, s.isEnabled() ? col::accent : tok::textFaint);
+            if (s.hasKeyboardFocus (false)) { g.setColour (col::accent.withAlpha (0.8f)); g.drawEllipse (b.reduced (-1.0f), tok::focusRing * 0.75f); }
+            return;
+        }
         const float ring = jmax (2.0f, r * 0.14f);
         Path track; track.addCentredArc (cx, cy, r - ring * 0.5f, r - ring * 0.5f, 0, a0, a1, true);
         g.setColour (tok::border); g.strokePath (track, PathStrokeType (ring, PathStrokeType::curved, PathStrokeType::rounded));
@@ -336,6 +432,16 @@ public:
             g.setColour (tok::surface0); g.fillRoundedRectangle (cx - 2.5f, (float) y, 5, (float) h, 2.5f);
             g.setColour (tok::border); g.drawRoundedRectangle (cx - 2.5f, (float) y, 5, (float) h, 2.5f, 1.0f);
             g.setColour (col::accent.withAlpha (0.85f)); g.fillRoundedRectangle (cx - 1.5f, pos, 3, (float) (y + h) - pos, 1.5f);
+            if (tok::coil)
+            {
+                // a fang: broad at the top, a point where the level is read
+                auto cr = Rectangle<float> (cx - 11, pos - 13, 22, 24); auto fang = coil::scale (cr);
+                g.setColour (Colours::black.withAlpha (0.4f)); g.fillPath (fang, AffineTransform::translation (0, 2));
+                ColourGradient fg (over ? Colours::white : tok::bone, 0, cr.getY(), tok::bone.darker (0.45f), 0, cr.getBottom(), false); g.setGradientFill (fg); g.fillPath (fang);
+                g.setColour (tok::surface0.withAlpha (0.55f)); for (int k = 0; k < 3; ++k) g.drawLine (cx - 6, cr.getY() + 5 + (float) k * 4, cx + 6, cr.getY() + 5 + (float) k * 4, 1.0f);
+                if (s.hasKeyboardFocus (false)) { g.setColour (col::accent.withAlpha (0.7f)); g.drawRect (Rectangle<int> (x, y, w, h).toFloat(), 1.0f); }
+                return;
+            }
             auto cap = Rectangle<float> (cx - 12, pos - 6, 24, 12);
             tok::popupShadow().drawForRectangle (g, cap.toNearestInt());
             g.setColour (over ? Colour (0xffeceff2) : col::bone); g.fillRoundedRectangle (cap, 3);
@@ -369,7 +475,11 @@ public:
             g.drawText (text, 0, 0, w, h, Justification::centred);
             return;
         }
-        if (over || open) { g.setColour (open ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (2.0f, 4.0f, w - 4.0f, h - 8.0f, tok::radiusSm); }
+        if (over || open)
+        {
+            if (tok::coil) { g.setColour (open ? col::accent : tok::surface4); g.fillPath (coil::leaf (Rectangle<float> (2.0f, 3.0f, w - 4.0f, h - 6.0f), 8.0f)); if (open) { g.setColour (tok::onAccent()); g.setFont (tok::font (tok::fsBody)); g.drawText (text.substring (0, 1) + text.substring (1).toLowerCase(), 0, 0, w, h, Justification::centred); return; } }
+            else { g.setColour (open ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (2.0f, 4.0f, w - 4.0f, h - 8.0f, tok::radiusSm); }
+        }
         g.setColour (over || open ? tok::text : tok::textMuted);
         g.setFont (tok::font (tok::fsBody));
         g.drawText (text.toLowerCase().substring (0, 1).toUpperCase() + text.toLowerCase().substring (1), 0, 0, w, h, Justification::centred);
@@ -386,7 +496,7 @@ public:
     {
         if (isSeparator) { g.setColour (tok::border); g.fillRect (area.reduced (8, 0).withHeight (1).withY (area.getCentreY())); return; }
         auto r = area.reduced (4, 1);
-        if (isHighlighted && isActive) { g.setColour (tok::surface4); g.fillRoundedRectangle (r.toFloat(), tok::radiusSm); }
+        if (isHighlighted && isActive) { g.setColour (tok::surface4); if (tok::coil) { g.fillPath (coil::leaf (r.toFloat(), 8.0f)); g.setColour (col::accent); g.fillRect (r.toFloat().withWidth (2.5f).reduced (0, 4)); } else g.fillRoundedRectangle (r.toFloat(), tok::radiusSm); }
         const Colour ink = ! isActive ? tok::textFaint : (textColour != nullptr ? *textColour : tok::text);
         auto tickArea = r.removeFromLeft (22);
         if (isTicked)

@@ -10,13 +10,13 @@ What each built-in effect is for.
 0:21 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "The built-in effects", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "The built-in effects", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
@@ -38,7 +38,7 @@ Every built-in effect has the same simple panel. The vocoder turns your voice in
 - Command search: Cmd+/ (Ctrl+/ on Windows)
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 builtin-fx.vtt and builtin-fx.srt in this folder (generated from the narration and scene timing).

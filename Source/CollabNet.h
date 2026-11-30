@@ -20,7 +20,7 @@ struct Http
        #if JUCE_LINUX
         if (url.startsWith ("http://")) return rawRequest (method, url, body, contentType, out, timeoutMs);   // JUCE's Linux POST adds a stray blank line
        #endif
-        URL u (url);
+        auto u = URL::createWithoutParsing (url);        // a "?x=y" in the address stays there instead of being added to the uploaded bytes
         if (body != nullptr) u = u.withPOSTData (*body);
         int status = 0;
         auto opts = URL::InputStreamOptions (body != nullptr ? URL::ParameterHandling::inPostData : URL::ParameterHandling::inAddress)
@@ -175,13 +175,13 @@ public:
     int pendingSounds() { const std::lock_guard<std::mutex> l (m); return (int) blobJobs.size(); }
 
     // blocking sound transfer (call from a blob job)
-    bool hasBlob (const String& hash) { MemoryBlock out; return Http::request ("HEAD", base() + "/blob/" + hash, nullptr, {}, out, 15000) == 200; }
+    bool hasBlob (const String& hash) { MemoryBlock out; return Http::request ("HEAD", base() + "/blob/" + hash + "?client=" + clientId, nullptr, {}, out, 15000) == 200; }
     bool uploadBlob (const String& hash, const MemoryBlock& data)
     {
         MemoryBlock out;
         for (int attempt = 0; attempt < 4 && ! stopFlag; ++attempt)
         {
-            if (Http::request ("POST", base() + "/blob/" + hash, &data, "application/octet-stream", out, 120000) == 200) return true;
+            if (Http::request ("POST", base() + "/blob/" + hash + "?client=" + clientId, &data, "application/octet-stream", out, 120000) == 200) return true;
             Thread::sleep (1000 * (attempt + 1));
         }
         return false;
@@ -190,7 +190,7 @@ public:
     {
         for (int attempt = 0; attempt < 120 && ! stopFlag; ++attempt)       // the sender may still be uploading: keep trying for ~4 min
         {
-            const int st = Http::request ("GET", base() + "/blob/" + hash, nullptr, {}, data, 120000);
+            const int st = Http::request ("GET", base() + "/blob/" + hash + "?client=" + clientId, nullptr, {}, data, 120000);
             if (st == 200 && blobHash (data) == hash) return true;
             Thread::sleep (2000);
         }

@@ -9,18 +9,18 @@ Presets and the three engines of the Zone synth.
 0:11 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Built-in synths: classic, FM and wavetable", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Built-in synths: classic, FM and wavetable", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 8 s | Open ADD > Synth > FM Bell. | ADD > Synth - box 395, 10, 40, 25 on app-playlist.png | ADD > Synth | Add a synth from the add menu. The FM and wavetable presets are a quick way to hear the new engines. |
+| 1 | 0:03 | 8 s | Open ADD > Synth > FM Bell. | ADD > Synth - box 308, 10, 28, 22 on app-playlist.png | ADD > Synth | Add a synth from the add menu. The FM and wavetable presets are a quick way to hear the new engines. |
 
 ## Full narration
 Add a synth from the add menu. The FM and wavetable presets are a quick way to hear the new engines.
@@ -34,7 +34,7 @@ Add a synth from the add menu. The FM and wavetable presets are a quick way to h
 
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 synths.vtt and synths.srt in this folder (generated from the narration and scene timing).

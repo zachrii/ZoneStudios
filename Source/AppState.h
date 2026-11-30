@@ -29,7 +29,9 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     float metroVol = 1.0f, uiScale = 1.0f;
     bool followPlayback = true;
     bool typingKeyboard = false, typingSnapToScale = false; int typingOctave = 3, typingVelocity = 100;
-    bool smoothScroll = true, anacondaLook = true, windowAnimations = true, reduceMotion = false, projectLayouts = true;
+    int look = tok::CoilLook;
+    bool checkUpdates = true; String skippedVersion;
+    bool smoothScroll = true, windowAnimations = true, reduceMotion = false, projectLayouts = true;
     String bgImage;
     StringArray recentFiles, favorites, kitFolders, recentSounds;
     std::unique_ptr<XmlElement> layouts { new XmlElement ("Layouts") };
@@ -40,6 +42,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
         loadPluginList();
         knownPlugins.setCustomScanner (std::make_unique<SafePluginScanner>());
         loadSettings();
+        col::applyLook (look);
         startTimer (1500);           // watch for MIDI controllers
     }
     ~AppState() override { saveSettings(); }
@@ -86,11 +89,12 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
             for (auto* r : x->getChildWithTagNameIterator ("Kit")) kitFolders.add (r->getStringAttribute ("path"));
             for (auto* r : x->getChildWithTagNameIterator ("RecentSound")) recentSounds.add (r->getStringAttribute ("path"));
             if (auto* l = x->getChildByName ("Layouts")) layouts = std::make_unique<XmlElement> (*l);
-            anacondaLook = x->getBoolAttribute ("anaconda", true);
+            look = jlimit (0, 2, x->getIntAttribute ("look", tok::CoilLook));      // settings from before 3.2 have no look: they get the new one once
+            checkUpdates = x->getBoolAttribute ("updates", true); skippedVersion = x->getStringAttribute ("skipVersion");
             followPlayback = x->getBoolAttribute ("follow", true);
             typingKeyboard = x->getBoolAttribute ("typing", false); typingSnapToScale = x->getBoolAttribute ("typingScale", false);
             typingOctave = jlimit (0, 8, x->getIntAttribute ("typingOct", 3)); typingVelocity = jlimit (1, 127, x->getIntAttribute ("typingVel", 100));
-            tok::applyLook (anacondaLook);
+
             col::applyTheme (theme);
             engine.metroVolume = metroVol;
         }
@@ -99,7 +103,7 @@ struct AppState : public ChangeBroadcaster, private MidiInputCallback, private T
     {
         XmlElement x ("ZoneStudiosSettings");
         x.setAttribute ("recordBits", recordBits);
-        x.setAttribute ("countIn", countInBars); x.setAttribute ("theme", theme); x.setAttribute ("anaconda", anacondaLook);
+        x.setAttribute ("countIn", countInBars); x.setAttribute ("theme", theme); x.setAttribute ("look", look); x.setAttribute ("updates", checkUpdates); x.setAttribute ("skipVersion", skippedVersion);
         x.setAttribute ("follow", followPlayback); x.setAttribute ("typing", typingKeyboard); x.setAttribute ("typingScale", typingSnapToScale); x.setAttribute ("typingOct", typingOctave); x.setAttribute ("typingVel", typingVelocity); x.setAttribute ("metroVol", metroVol);
         x.setAttribute ("uiScale", uiScale); x.setAttribute ("bgImage", bgImage); x.setAttribute ("smooth", smoothScroll); x.setAttribute ("winAnim", windowAnimations); x.setAttribute ("reduceMotion", reduceMotion); x.setAttribute ("projectLayouts", projectLayouts);
         x.setAttribute ("collabServer", collabServer); x.setAttribute ("collabName", collabName);

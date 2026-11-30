@@ -43,10 +43,16 @@ const j = async (method, p, body, raw) => {
     ok(!rejoin.sections["pat/0"] && rejoin.clientId === A.clientId, "section deletion + rejoin keeps id");
     // blobs
     const data = crypto.randomBytes(300000); const h = crypto.createHash("sha256").update(data).digest("hex").slice(0, 32);
-    const put = await j("PUT", `/api/s/${code}/blob/${h}`, data, true); ok(put.status === 200, "upload sound");
-    const wrong = await j("PUT", `/api/s/${code}/blob/${"0".repeat(32)}`, data, true); ok(wrong.status === 400, "corrupt upload rejected");
-    const head = await fetch(B + `/api/s/${code}/blob/${h}`, { method: "HEAD" }); ok(head.status === 200, "sound exists check");
-    const got2 = await j("GET", `/api/s/${code}/blob/${h}`); ok(Buffer.compare(got2.body, data) === 0, "download sound byte-identical");
+    const put = await j("PUT", `/api/s/${code}/blob/${h}?client=${A.clientId}`, data, true); ok(put.status === 200, "upload sound");
+    const wrong = await j("PUT", `/api/s/${code}/blob/${"0".repeat(32)}?client=${A.clientId}`, data, true); ok(wrong.status === 400, "corrupt upload rejected");
+    const head = await fetch(B + `/api/s/${code}/blob/${h}?client=${A.clientId}`, { method: "HEAD" }); ok(head.status === 200, "sound exists check");
+    const got2 = await j("GET", `/api/s/${code}/blob/${h}?client=${A.clientId}`); ok(Buffer.compare(got2.body, data) === 0, "download sound byte-identical");
+    const sneak = await j("GET", `/api/s/${code}/blob/${h}`); ok(sneak.status === 401, "sounds can't be downloaded without joining a password session");
+    const open = (await j("POST", "/api/session", {})).body.code;
+    const put2 = await j("PUT", `/api/s/${open}/blob/${h}`, data, true); ok(put2.status === 200, "sessions without a password still work with older versions of the app");
+    const lock = (await j("POST", "/api/session", { password: "a" })).body.code; let last;
+    for (let i = 0; i < 21; i++) last = await j("POST", `/api/s/${lock}/join`, { name: "x", password: "b" });
+    ok(last.status === 429, "password guessing is stopped");
     // presence update wakes the other side
     const sig = (await j("GET", `/api/s/${code}/poll?client=${Bc.clientId}&since=999999&people=x`)).body.people;
     const p3 = j("GET", `/api/s/${code}/poll?client=${Bc.clientId}&since=999999&people=${sig}`);

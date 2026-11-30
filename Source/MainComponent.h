@@ -19,6 +19,7 @@
 #include "Takes.h"
 #include "Commands.h"
 #include "TypingKeyboard.h"
+#include "Updates.h"
 #if JUCE_MAC
  #include <mach/mach.h>
 #elif JUCE_WINDOWS
@@ -288,8 +289,13 @@ public:
         }
         g.fillAll (Colours::black.withAlpha (0.72f));
         tok::popupShadow().drawForRectangle (g, card);
-        g.setColour (tok::surface1); g.fillRoundedRectangle (card.toFloat(), tok::radiusLg);
-        g.setColour (tok::border); g.drawRoundedRectangle (card.toFloat().reduced (0.5f), tok::radiusLg, 1.0f);
+        if (tok::coil)
+        {
+            auto shape = coil::leaf (card.toFloat(), 44.0f, 12.0f);
+            { Graphics::ScopedSaveState ss (g); g.reduceClipRegion (shape); g.setColour (tok::surface1); g.fillRect (card); g.setOpacity (1.0f); art::paintBackdrop (g, card.toFloat(), 1.5f); }
+            ColourGradient eg (col::accent, (float) card.getX(), (float) card.getY(), col::ember.withAlpha (0.15f), (float) card.getRight(), (float) card.getBottom(), false); g.setGradientFill (eg); g.strokePath (shape, PathStrokeType (1.8f));
+        }
+        else { g.setColour (tok::surface1); g.fillRoundedRectangle (card.toFloat(), tok::radiusLg); g.setColour (tok::border); g.drawRoundedRectangle (card.toFloat().reduced (0.5f), tok::radiusLg, 1.0f); }
         auto r = card.reduced (36, 22);
         art::drawEmblem (g, r.removeFromTop (70).removeFromLeft (54).withSizeKeepingCentre (44, 44).toFloat());
         art::drawLogo (g, Rectangle<float> ((float) card.getX() + 100, (float) card.getY() + 30, 420, 56));
@@ -525,6 +531,9 @@ public:
         }
         addKeyListener (this);
         addChildComponent (palette);
+        addChildComponent (updateCard);
+        updateCard.onSkip = [this] { st.skippedVersion = updateCard.release.version; st.saveSettings(); };
+        if (JUCEApplicationBase::getInstance() != nullptr && st.checkUpdates) checkForUpdates (false);
         palette.source = [this] { return allCommands(); };
         palette.keyText = [this] (const CommandInfo& c) { return KeyMap::describe (keymap.keyFor (c.id, c.defaultKey)); };
         setWantsKeyboardFocus (true);
@@ -557,6 +566,7 @@ public:
     void paint (Graphics& g) override
     {
         // top bar with scale texture
+        if (tok::coil) { paintCoilFrame (g); return; }
         if (tok::anaconda) { paintAnacondaBars (g); return; }
         auto top = getLocalBounds().removeFromTop (topH).toFloat();
         g.setColour (tok::surface2); g.fillRect (top);
@@ -593,6 +603,8 @@ public:
     void resized() override
     {
         auto r = getLocalBounds();
+        updateCard.setBounds (getWidth() - 416, (tok::coil ? coilTop : topH) + 6, 408, 246);
+        if (tok::coil) { layoutCoil (r); return; }
         auto top = r.removeFromTop (topH);
         auto row1 = top.removeFromTop (rowH).withTrimmedLeft (tok::anaconda ? 296 : 236).withTrimmedRight (tok::anaconda ? 130 : 16);
         int menuW = 4; for (auto& n : getMenuBarNames()) menuW += laf.getMenuBarItemWidth (menuBar, 0, n);   // fits every menu (the snake look uses wider caps)
@@ -771,8 +783,9 @@ public:
             m.addSeparator();
             PopupMenu th; for (int i = 0; i < (int) col::themes().size(); ++i) th.addItem (1000 + i, col::themes()[(size_t) i].name, true, st.theme == i);
             PopupMenu lk;
-            lk.addItem (1760, "Anaconda (snake textures, red)", true, st.anacondaLook);
-            lk.addItem (1761, "Studio (clean charcoal)", true, ! st.anacondaLook);
+            lk.addItem (1762, "Coil (petrol, bone and coral)", true, st.look == tok::CoilLook);
+            lk.addItem (1760, "Anaconda (snake textures, red)", true, st.look == tok::AnacondaLook);
+            lk.addItem (1761, "Studio (clean charcoal)", true, st.look == tok::StudioLook);
             m.addSubMenu ("Look", lk);
             m.addSubMenu ("Colour theme", th);
             PopupMenu sc; for (int v : { 75, 85, 100, 115, 125, 150 }) sc.addItem (1100 + v, String (v) + "%", true, std::abs (st.uiScale * 100 - v) < 1);
@@ -811,6 +824,7 @@ public:
             for (int i = 0; i < (int) ls.size(); ++i) tm.addItem (600 + i, String (i + 1) + ". " + ls[(size_t) i].name);
             m.addSubMenu ("Tutorials", tm);
             item (62, "Search all commands..."); item (60, "Keyboard shortcuts (customize)..."); item (61, "About Zone Studios");
+            m.addSeparator(); item (63, "Check for a new version now"); item (64, "Tell me when there's a new version", {}, true, st.checkUpdates);
         }
         return m;
     }
@@ -924,7 +938,9 @@ public:
             case 1745: for (auto* p : workspace.wm.all()) if (p->isMinimised()) p->restore(); break;
             case 1750: st.windowAnimations = ! st.windowAnimations; WindowMotion::enabled = st.windowAnimations; st.saveSettings(); break;
             case 1751: st.reduceMotion = ! st.reduceMotion; tok::reducedMotion = st.reduceMotion; Glide::enabled = st.smoothScroll && ! st.reduceMotion; st.saveSettings(); break;
-            case 1760: case 1761: setLook (id == 1760); break;
+            case 1760: setLook (tok::AnacondaLook); break;
+            case 1761: setLook (tok::StudioLook); break;
+            case 1762: setLook (tok::CoilLook); break;
             case 1780: st.followPlayback = ! st.followPlayback; st.saveSettings(); break;
             case 1781: playlist.fitSong(); break;
             case 1782: playlist.jumpToPlayhead(); piano.scrollToPlayhead(); break;
@@ -952,7 +968,9 @@ public:
                 break;
             case 60: showShortcuts(); break;
             case 62: openPalette(); break;
-            case 61: messageBox (MessageBoxIconType::InfoIcon, "Zone Studios 3.1", "Your own DAW. Beats, melodies, vocals with ZoneTune, mixing and tutorials.\nAll sounds in the Zone Starter Kit are generated by Zone Studios and are yours to use."); break;
+            case 63: checkForUpdates (true); break;
+            case 64: st.checkUpdates = ! st.checkUpdates; st.saveSettings(); break;
+            case 61: messageBox (MessageBoxIconType::InfoIcon, "Zone Studios " + appVersion(), "Your own DAW. Beats, melodies, vocals with ZoneTune, mixing and tutorials.\nAll sounds in the Zone Starter Kit are generated by Zone Studios and are yours to use."); break;
             default: break;
         }
         refreshTop();
@@ -1086,7 +1104,9 @@ public:
 private:
     // ------------------------------------------------------------ layout helpers
     static constexpr int topH = 92, rowH = 46, botH = 20;
-    Rectangle<int> hintArea() const { return { hintX, rowH + 4, jmax (60, getWidth() - hintX - 10), topH - rowH - 8 }; }
+    // Coil: a strip along the top, the spine of tools down the left, the console along the bottom
+    static constexpr int coilTop = 40, coilSpine = 58, coilConsole = 70;
+    Rectangle<int> hintArea() const { if (tok::coil) return { hintX, 6, jmax (60, getWidth() - hintX - 10), coilTop - 12 }; return { hintX, rowH + 4, jmax (60, getWidth() - hintX - 10), topH - rowH - 8 }; }
     Rectangle<int> defaultRect (int which) const
     {
         auto w = workspace.getLocalBounds();
@@ -1103,14 +1123,94 @@ private:
             default: return { w.getRight() - 560, w.getBottom() - 440, 540, 420 };
         }
     }
-    void setLook (bool snake)
+    void setLook (int look)
     {
-        st.anacondaLook = snake;
-        col::applyLook (snake);
+        st.look = look;
+        col::applyLook (look);
         laf.setupColours(); sendLookAndFeelChange();
         resized(); repaintAll (this);
         st.saveSettings();
-        if (st.notify) st.notify (snake ? "Look: Anaconda" : "Look: Studio");
+        if (st.notify) st.notify (look == tok::CoilLook ? "Look: Coil" : look == tok::AnacondaLook ? "Look: Anaconda" : "Look: Studio");
+    }
+    void layoutCoil (Rectangle<int> r)
+    {
+        auto top = r.removeFromTop (coilTop), con = r.removeFromBottom (coilConsole), spine = r.removeFromLeft (coilSpine);
+        // top: logo, menus, project, edit buttons, people, help text
+        top.removeFromLeft (coilSpine + 172);
+        int menuW = 4; for (auto& n : getMenuBarNames()) menuW += laf.getMenuBarItemWidth (menuBar, 0, n);
+        menuBar.setBounds (top.removeFromLeft (jmin (menuW, top.getWidth())).reduced (0, 5)); top.removeFromLeft (10);
+        for (auto* b : { &undoB, &redoB, &saveB, &exportB }) { b->setBounds (top.removeFromLeft (32).reduced (1, 4)); }
+        coilNameX = top.getX() + 10; top.removeFromLeft (jlimit (90, 220, top.getWidth() / 4));
+        if (collab.inSession()) peopleDots.setBounds (top.removeFromLeft (jmin (200, 19 * (int) collab.people.size() + 46)).reduced (0, 4)); else peopleDots.setBounds ({});
+        hintX = top.getX() + 6;
+        // spine
+        auto tail = spine.removeFromBottom (92);
+        spine.removeFromTop (8);
+        const int bh = jlimit (28, 60, spine.getHeight() / 10);
+        for (auto* b : { &winPlaylist, &winRack, &winPiano, &winMixer, &winBrowser, &winPlugins, &winLoop, &winAssistant, &winLogger, &winLive })
+            { auto cell = spine.removeFromTop (bh); if (bh >= 46) cell.removeFromBottom (14); b->setBounds (cell.withSizeKeepingCentre (jmin (38, cell.getHeight()), jmin (38, cell.getHeight())).reduced (1)); }
+        for (auto* b : { &tutorialsB, &settingsB }) b->setBounds (tail.removeFromTop (42).withSizeKeepingCentre (38, 38));
+        // console: the transport sits in the middle hump, everything else flows out from it
+        const int cx = getWidth() / 2; auto mid = Rectangle<int> (cx - 250, con.getY() + 6, 500, coilConsole - 12);
+        patSong.setBounds (mid.removeFromLeft (52).reduced (0, 6)); mid.removeFromLeft (8);
+        playB.setBounds (mid.removeFromLeft (56).withSizeKeepingCentre (54, 54));
+        for (auto* b : { &stopB, &recB }) { mid.removeFromLeft (4); b->setBounds (mid.removeFromLeft (42).withSizeKeepingCentre (40, 40)); }
+        mid.removeFromLeft (10); timeDisp.setBounds (mid.removeFromLeft (164).reduced (0, 8)); mid.removeFromLeft (8); tempo.setBounds (mid.reduced (0, 11));
+        auto left = con.withRight (cx - 268).withTrimmedLeft (coilSpine + 8).reduced (0, 12), right = con.withLeft (cx + 268).withTrimmedRight (14).reduced (0, 12);
+        patternBox.setBounds (left.removeFromLeft (jlimit (90, 190, left.getWidth() / 2 - 30)).reduced (0, 7)); newPatB.setBounds (left.removeFromLeft (34).reduced (3, 7)); left.removeFromLeft (8);
+        typingBar.setBounds (left.removeFromLeft (jmin (200, left.getWidth())).reduced (0, 3));
+        masterPitch.setBounds (right.removeFromRight (36).withSizeKeepingCentre (34, 34)); right.removeFromRight (4);
+        masterVol.setBounds (right.removeFromRight (jlimit (60, 110, right.getWidth() / 3)).reduced (0, 10)); right.removeFromRight (8);
+        for (auto* b : { &metroB, &micB }) { b->setBounds (right.removeFromLeft (36).withSizeKeepingCentre (34, 34)); right.removeFromLeft (2); }
+        right.removeFromLeft (4);
+        cpu.setBounds (right.removeFromRight (jmin (128, right.getWidth())).reduced (0, 5));
+        scope.setBounds (right.getWidth() > 50 ? right.reduced (4, 5) : Rectangle<int>());
+        workspace.setBounds (r);
+        tutorial.setBounds (getLocalBounds());
+        start.setBounds (getLocalBounds());
+    }
+    void paintCoilFrame (Graphics& g)
+    {
+        const auto all = getLocalBounds().toFloat(); const float w = all.getWidth(), h = all.getHeight();
+        g.setColour (tok::surface1); g.fillRect (all.withHeight ((float) coilTop)); g.fillRect (all.withTop (h - coilConsole)); 
+        // the spine: a body of overlapping scales running the whole height
+        auto sp = all.withWidth ((float) coilSpine).withTrimmedTop ((float) coilTop).withTrimmedBottom ((float) coilConsole);
+        g.setColour (tok::surface1); g.fillRect (sp);
+        {
+            Graphics::ScopedSaveState ss (g); g.reduceClipRegion (sp.toNearestInt()); const Colour base (col::scaleBase);
+            for (int row = (int) (sp.getHeight() / 15) + 2; row >= 0; --row)
+                for (float x = sp.getX() - 15 + (row & 1 ? 9.5f : 0); x < sp.getRight(); x += 19)
+                {
+                    auto sc = coil::scale ({ x + 0.5f, sp.getY() - 10 + row * 15.0f, 18, 22 });
+                    g.setColour (base.darker (0.1f).withAlpha (0.75f)); g.fillPath (sc); g.setColour (base.brighter (0.5f).withAlpha (0.45f)); g.strokePath (sc, PathStrokeType (0.8f));
+                }
+            ColourGradient shade (tok::surface0.withAlpha (0.1f), sp.getX(), 0, tok::surface0.withAlpha (0.1f), sp.getRight(), 0, false); shade.addColour (0.5, tok::surface0.withAlpha (0.78f));
+            g.setGradientFill (shade); g.fillRect (sp);
+            g.setColour (tok::surface0.withAlpha (0.30f)); g.fillRect (sp.reduced (8, 0));
+        }
+        {
+            const std::pair<Component*, const char*> names[] { { &winPlaylist, "Song" }, { &winRack, "Rack" }, { &winPiano, "Notes" }, { &winMixer, "Mixer" }, { &winBrowser, "Sounds" }, { &winPlugins, "Plugins" }, { &winLoop, "Loops" }, { &winAssistant, "Helper" }, { &winLogger, "Rewind" }, { &winLive, "Live" } };
+            g.setColour (tok::textMuted); g.setFont (tok::font (9.5f, true));
+            if (winRack.getY() - winPlaylist.getY() >= 46) for (auto& [c, n] : names) g.drawText (n, Rectangle<int> (0, c->getBottom() - 1, coilSpine, 14), Justification::centred);
+        }
+        // an accent thread down the spine's edge, curving into the console
+        Path thread; thread.startNewSubPath ((float) coilSpine, (float) coilTop); thread.lineTo ((float) coilSpine, h - coilConsole - 14); thread.quadraticTo ((float) coilSpine, h - coilConsole, coilSpine + 14.0f, h - coilConsole);
+        const float cx = w * 0.5f, y0 = h - coilConsole;
+        thread.lineTo (cx - 300, y0); thread.cubicTo (cx - 276, y0, cx - 276, y0 + 3, cx - 256, y0 + 3); thread.lineTo (cx + 256, y0 + 3); thread.cubicTo (cx + 276, y0 + 3, cx + 276, y0, cx + 300, y0); thread.lineTo (w, y0);
+        auto pod = Rectangle<float> (cx - 262, y0 + 4, 524, coilConsole - 8.0f);
+        ColourGradient pg (tok::surface3, 0, pod.getY(), tok::surface1, 0, pod.getBottom(), false); g.setGradientFill (pg); g.fillPath (coil::leaf (pod, 26.0f, 10.0f));
+        g.setColour (tok::borderStrong.withAlpha (0.6f)); g.strokePath (coil::leaf (pod.reduced (0.5f), 26.0f, 10.0f), PathStrokeType (1.0f));
+        ColourGradient tg (col::accent, (float) coilSpine, h * 0.5f, col::ember.withAlpha (0.5f), w, y0, false); g.setGradientFill (tg); g.strokePath (thread, PathStrokeType (1.6f));
+        g.setColour (tok::border); g.drawHorizontalLine (coilTop - 1, 0, w);
+        // logo + project
+        art::drawEmblem (g, Rectangle<float> ((coilSpine - 32) * 0.5f, 4, 32, 32)); art::drawLogo (g, Rectangle<float> (coilSpine + 4.0f, 2, 168, coilTop - 4.0f), true);
+        const int nameW = jmax (40, hintX - coilNameX - 12);
+        g.setColour (tok::text); g.setFont (tok::font (tok::fsBody, true)); g.drawText (st.project.name, coilNameX, 5, nameW, 16, Justification::centredLeft, true);
+        g.setColour (st.dirty ? col::accent : tok::textFaint); g.setFont (tok::font (tok::fsCaption)); g.drawText (st.dirty ? "Unsaved changes" : "Saved", coilNameX, 20, nameW, 14, Justification::centredLeft);
+        auto hr = hintArea().toFloat(); g.setColour (tok::surface0); g.fillPath (coil::leaf (hr, 10.0f)); g.setColour (tok::border); g.strokePath (coil::leaf (hr.reduced (0.5f), 10.0f), PathStrokeType (1.0f));
+        const String text = platformText (hoverHelp.isNotEmpty() ? hoverHelp : (hint.isNotEmpty() ? hint : String ("Hover anything to see what it does.  Space = play   F5-F9 = windows   Cmd+` = next window")));
+        g.setColour (hoverHelp.isNotEmpty() || hint.isNotEmpty() ? tok::text : tok::textMuted); g.setFont (tok::font (tok::fsSmall)); g.drawFittedText (text, hr.reduced (10, 1).toNearestInt(), Justification::centredLeft, 2);
+        metroB.setToggleState (st.engine.metronome, dontSendNotification); micB.setToggleState (st.engine.monitorInput, dontSendNotification);
     }
     // the original Anaconda top bar: snake-scale texture, the ZONE STUDIOS logo and the serpent eye
     void paintAnacondaBars (Graphics& g)
@@ -1167,7 +1267,7 @@ private:
         masterVol.setValue (st.project.mixer[0]->volume, dontSendNotification);
         tempo.repaint(); patSong.repaint();
         menuItemsChanged();
-        repaint (0, 0, 300, topH);
+        repaint (0, 0, tok::coil ? getWidth() : 300, topH);
     }
 
     // ------------------------------------------------------------ timer
@@ -1195,7 +1295,7 @@ private:
         if (t != hoverHelp) { hoverHelp = t; repaint (hintArea()); }
         if (hint.isNotEmpty() && Time::getMillisecondCounter() - hintTime > 9000 && ! tutorial.isVisible()) { hint = {}; repaint (hintArea()); }
         if (onTitleChanged) onTitleChanged ("Zone Studios - " + st.project.name + (st.dirty ? " *" : ""));
-        if (st.dirty != lastDirty) { lastDirty = st.dirty; repaint (0, 0, 300, topH); }
+        if (st.dirty != lastDirty) { lastDirty = st.dirty; repaint (0, 0, tok::coil ? getWidth() : 300, topH); }
         if (st.engine.midiActivity.load() > 0) { --st.engine.midiActivity; }
         st.pollMidiLearn();
         // autosave every 2 minutes while there are unsaved changes
@@ -1688,6 +1788,18 @@ private:
         refreshTop();
         if (then) then();
     }
+    static String appVersion() { return JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String ("0"); }
+    void checkForUpdates (bool asked)
+    {
+        auto sp = Component::SafePointer<MainComponent> (this);
+        updates::check ([sp, asked] (updates::Release r)
+        {
+            if (sp == nullptr) return;
+            if (r.ok && updates::isNewer (r.version, appVersion())) { if (asked || r.version != sp->st.skippedVersion) sp->updateCard.show (r, appVersion()); }
+            else if (asked && sp->st.notify) sp->st.notify (r.ok ? "You have the newest version (" + appVersion() + ")." : String ("Couldn't check for a new version. Are you online?"));
+        });
+    }
+    UpdateCard updateCard;
     void saveFailed() { messageBox (MessageBoxIconType::WarningIcon, "Your project was NOT saved", "Something couldn't be written, maybe because the disk is full or the folder is read-only. Your last saved version is untouched. Free some space or use Save As to pick another folder."); }
     void saveProject (bool saveAs, std::function<void (bool)> then = nullptr)
     {
@@ -2071,7 +2183,7 @@ private:
     String hint, hoverHelp;
     uint32 hintTime = 0, lastAutosave = 0;
     bool wasRecording = false, lastDirty = false;
-    int takeCount = 0, tick = 0, hintX = 900;
+    int takeCount = 0, tick = 0, hintX = 900, coilNameX = 900;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

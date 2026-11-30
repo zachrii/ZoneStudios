@@ -23,10 +23,10 @@ const fmt = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padSt
 const lessonCount = courses.reduce((n, c) => n + c.lessons.filter(l => l.status !== 'planned').length, 0);
 
 const productNav = [
-  ['instruments', 'Instruments', 'Synths, drum synths, sampler'], ['effects', 'Effects', '25 built-in effects'],
+  ['instruments', 'Instruments', 'Synths, drum synths, sampler'], ['effects', 'Effects', '31 built-in effects'],
   ['drum-machine', 'Drum Machine', 'Steps, pads, layers'], ['808-sampler', '808 Sampler', 'Envelopes, glide, choke'],
   ['piano-roll', 'Piano Roll', 'Chords, lanes, snap to key'], ['mixer', 'Mixer', '32 inserts, sends, sidechain'],
-  ['playlist', 'Playlist', 'Arrange, record, comp'], ['features', 'All features', 'Everything in 3.1']];
+  ['playlist', 'Playlist', 'Arrange, record, comp'], ['features', 'All features', 'Everything in 3.2']];
 
 function layout ({ file, title, description, body, active = '', extraScripts = '' })
 {
@@ -45,7 +45,7 @@ ${url ? `<link rel="canonical" href="${esc(url)}">` : ''}
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">
 ${base ? `<meta property="og:image" content="${esc(base)}/assets/img/app-overview.png">` : ''}
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0b0506">
+<meta name="theme-color" content="#071014">
 <link rel="icon" href="${root}assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Saira+Condensed:ital,wght@1,700;1,800&display=swap" rel="stylesheet">
@@ -95,6 +95,8 @@ ${sections.map((s, i) => `<section class="band ${i % 2 ? '' : 'alt'}"><div class
 
 // ---------------------------------------------------------------- pages
 const fxList = [
+  ['Zone EQ 7', '7 bands on a curve you drag'], ['Zone Comp 2', 'Compressor with soft knee types'], ['Zone Max', '3-band maximizer'], ['Zone Delay 2', 'Echo in steps, panned, ping-pong'],
+  ['Zone Stereo', 'Width, left / right delay, polarity'], ['Zone Flange', 'Slow flange: dry, wet, crossfeed'],
   ['Zone EQ', 'Shape the tone'], ['Zone Comp', 'Compressor with sidechain'], ['Zone Multiband', '3-band compressor'], ['Zone Limiter', 'Loudness and safety limiter'],
   ['Soft Clipper', 'Smooth peak clipping'], ['Zone Gate', 'Noise gate'], ['Strike', 'Transient shaper'], ['De-Esser', 'Tames harsh S sounds'],
   ['Zone Filter', 'Resonant filter with tempo LFO'], ['Venom', 'Distortion'], ['Warm Tape', 'Tape saturation with wow and flutter'], ['Bit Crush', 'Lo-fi bits and sample rate'],
@@ -104,11 +106,11 @@ const fxList = [
   ['Zone Spectrum', 'Frequency analyser'], ['Zone Tuner', 'Tuner']];
 
 const pages = {
-'index.html': () => ({ title: 'Zone Studios - make beats, melodies and vocals', description: 'Zone Studios is a music studio for Mac and Windows: step sequencer, 808 sampler, piano roll, mixer with 25 effects, vocal recording with takes, and live collaboration.', body: `
+'index.html': () => ({ title: 'Zone Studios - make beats, melodies and vocals', description: 'Zone Studios is a music studio for Mac and Windows: step sequencer, 808 sampler, piano roll, mixer with 31 effects, vocal recording with takes, and live collaboration.', body: `
 <section class="hero"><canvas class="snake" aria-hidden="true"></canvas><div class="wrap">
   <div>
     <h1>Make it in the <em>Zone</em>.</h1>
-    <p class="lead">A complete music studio for Mac and Windows. Program drums, bend 808s, write chords in key, record vocals take after take, and mix with 25 built-in effects. Then finish the song together with a friend, live.</p>
+    <p class="lead">A complete music studio for Mac and Windows. Program drums, bend 808s, write chords in key, record vocals take after take, and mix with 31 built-in effects. Then finish the song together with a friend, live.</p>
     <div class="cta"><a class="btn red" href="download.html">Download for Mac &amp; Windows</a><a class="btn ghost" href="learn/index.html">Start learning free</a></div>
     <p class="meta">Version ${esc(site.version)} &middot; ${lessonCount} lessons &middot; Opens FL Studio projects</p>
   </div>
@@ -121,7 +123,7 @@ const pages = {
   <div class="grid g4" style="margin-top:28px">
     ${[['drum-machine', 'pads', 'Drum Machine', 'Step sequencer, per-step graph, 16 pads with layers and choke groups.'], ['808-sampler', 'sampler', '808 Sampler', 'Pitch, volume and filter envelopes, glide, legato and an LFO.'],
        ['piano-roll', 'piano', 'Piano Roll', 'Snap to key, chord stamps, progressions and controller lanes.'], ['playlist', 'playlist', 'Playlist', 'Arrange, record loop takes, punch in and comp the best one.'],
-       ['mixer', 'mixer', 'Mixer', '32 inserts, 10 slots each, sends, sidechain and routing.'], ['effects', 'fx', 'Effects', '25 effects from EQ and compression to tape and a vocoder.'],
+       ['mixer', 'mixer', 'Mixer', '32 inserts, 10 slots each, sends, sidechain and routing.'], ['effects', 'fx', 'Effects', '31 effects from EQ and compression to tape and a vocoder.'],
        ['instruments', 'synth', 'Instruments', 'Classic, FM and wavetable synth, drum synths, AU and VST3.'], ['features', 'collab', 'Live Session', 'Make music together online: every edit syncs live.']]
       .map(([h, i, t, p]) => `<a class="card reveal" href="${h}.html">${icon(i)}<h3>${t}</h3><p>${p}</p></a>`).join('')}
   </div>
@@ -159,7 +161,7 @@ const pages = {
   <a class="btn red reveal" href="download.html">Download</a>
 </div></section>` }),
 
-'features.html': () => ({ active: 'features', title: 'Features - Zone Studios', description: 'Everything in Zone Studios 2.3: drum pads, 808 sampler, piano roll lanes, loop recording and comping, 25 effects, FM and wavetable synths, command search and live collaboration.', body: `
+'features.html': () => ({ active: 'features', title: 'Features - Zone Studios', description: 'Everything in Zone Studios 3.2: drum pads, 808 sampler, piano roll lanes, loop recording and comping, 31 effects, FM and wavetable synths, command search and live collaboration.', body: `
 ${pageHead('Everything in Zone Studios', `Version ${esc(site.version)}. Every feature on this page is in the app today; what's still planned is listed separately.`)}
 <section class="band" style="padding-top:12px"><div class="wrap grid g3">
 ${[['Making beats', 'pads', ['Channel Rack with swing and 1-8 bar patterns', 'Per-step velocity, pan, pitch, length, probability, fine pitch, Mod X, Mod Y and shift', 'Drum Pads (F2): 16 pads, keyboard play, layers, choke groups, recording', 'Drum synths: kick, snare, clap, hats, 808, rim, perc']],
@@ -167,7 +169,7 @@ ${[['Making beats', 'pads', ['Channel Rack with swing and 1-8 bar patterns', 'Pe
    ['Notes', 'piano', ['Piano Roll with snap to key and scale highlight', 'Chord stamps, voice leading, progressions', 'Arpeggiate, strum, flam, chop, humanize, riff generator', 'Event lanes: velocity, pan, fine, Mod X/Y, probability, mod wheel, pitch bend, expression, plugin parameters']],
    ['Arranging', 'playlist', ['Pattern, audio and automation clips', 'Markers, loop region, smooth zoom to the mouse', 'Slice, duplicate, mute, colour', 'Audio editor: trim, fades, normalize, reverse, stretch, chop']],
    ['Recording', 'record', ['Loop recording: one take per pass', 'Punch in / out', 'Comping with Takes and slicing', 'Count-in, monitoring, 16/24/32-bit, latency compensation']],
-   ['Mixing', 'mixer', ['32 inserts, 10 effect slots with dry/wet', '3 sends per insert, routing, sidechain', 'Plugin delay compensation', '25 built-in effects, AU and VST3 plugins']],
+   ['Mixing', 'mixer', ['32 inserts, 10 effect slots with dry/wet', '4 sends per insert, routing, sidechain', 'Plugin delay compensation', '31 built-in effects, AU and VST3 plugins']],
    ['Workflow', 'keys', ['Command search on Cmd+/ (Ctrl+/ on Windows)', 'Customizable keyboard shortcuts', 'Hint bar on every control, built-in tutorial, Zone Assistant', 'Templates, Loop Starter, channel and effect presets']],
    ['Sharing', 'collab', ['Live Session: make music together online', 'Import FL Studio projects (.flp) and presets (.fst)', 'Export WAV, FLAC, OGG, stems, MIDI, project zip', 'Audio Logger: save the last 60 seconds']],
    ['Coming next', 'learn', ['Mastering chain and loudness meter', 'CLAP plugin support', 'ASIO on Windows', 'Code-signed installers']]]
@@ -182,8 +184,8 @@ ${[['Making beats', 'pads', ['Channel Rack with swing and 1-8 bar patterns', 'Pe
     { h: 'Zone Sampler', icon: 'sampler', img: 'sampler-808', alt: 'Zone Sampler', list: ['Load any WAV, AIFF, FLAC, MP3 or OGG', 'Volume, pitch and filter envelopes plus an LFO', 'Up to 3 layers per sound for drums'], extra: '<a class="btn ghost" href="808-sampler.html">More about the sampler</a>' },
     { h: 'Your plugins', icon: 'fx', p: 'Scan your Audio Units (Mac) and VST3 instruments (Mac and Windows). A plugin that crashes during the scan is skipped instead of taking the app down, and a project that uses a plugin you don\'t have keeps its settings until you install it.' }] }) }),
 
-'effects.html': () => ({ active: 'effects', title: 'Effects - Zone Studios', description: '25 built-in effects in Zone Studios: EQ, compression, multiband, limiter, gate, transient shaper, de-esser, reverb, delay, tape, bit crush, vocoder and more.', body: `
-${pageHead('25 built-in effects', 'From the first EQ cut to the final limiter. Every effect has the same simple panel, presets and a dry/wet control in its mixer slot.', `<div style="margin-top:18px">${courseLink('effects', 'Course: Using Effects and Plugins')}</div>`)}
+'effects.html': () => ({ active: 'effects', title: 'Effects - Zone Studios', description: '31 built-in effects in Zone Studios: EQ, compression, multiband, limiter, gate, transient shaper, de-esser, reverb, delay, tape, bit crush, vocoder and more.', body: `
+${pageHead('31 built-in effects', 'From the first EQ cut to the final limiter. Every effect has the same simple panel, presets and a dry/wet control in its mixer slot.', `<div style="margin-top:18px">${courseLink('effects', 'Course: Using Effects and Plugins')}</div>`)}
 <section class="band" style="padding-top:12px"><div class="wrap split">
   <div class="grid g2">${fxList.map(([n, b]) => `<div class="card reveal" style="padding:16px"><h3 style="font-size:21px;margin:0">${n}</h3><p>${b}</p></div>`).join('')}</div>
   <div class="reveal" style="position:sticky;top:90px">${shot('fx-vocoder', 'The Zone Vocoder panel')}<p class="caption">Zone Vocoder: 16 bands, built-in buzz or any mixer insert as the carrier.</p>${shot('command-search', 'Command search listing effects')}<p class="caption">Add any effect with Cmd+/ and its name.</p></div>
@@ -350,7 +352,7 @@ ${['0:00 Intro', ...l.scenes.map(s => `${fmt(s.t)} ${s.label}`), `${fmt(l.durati
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "${l.title}", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "${l.title}", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
@@ -365,7 +367,7 @@ ${l.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
 ${l.shortcuts.length ? `## Shortcuts shown on screen\n${l.shortcuts.map(([a, k]) => `- ${a}: ${k}${/Cmd/.test(k) ? ` (${k.replace(/Cmd/g, 'Ctrl')} on Windows)` : ''}`).join('\n')}\n` : ''}
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 ${l.id}.vtt and ${l.id}.srt in this folder (generated from the narration and scene timing).

@@ -50,7 +50,19 @@ int main()
     }
     check (std::abs (fl::flOffsetMs (248) - 13.696f) < 0.03f && fl::flOffsetMs (0) == 0 && std::abs (fl::flOffsetMs (-512) + 500) < 0.01f, "Stereo Enhancer 248 is 13.7 ms, as measured in FL");
     check (fl::zoneEffectFor ("Fruity Love Philter").isEmpty() && fl::zoneEffectFor ("Effector").isEmpty() && fl::zoneEffectFor ("Fruity Filter") == "filter", "Love Philter is never replaced by a low-pass");
-    for (auto id : { "comp2", "delay2", "stereo" }) { auto fx = createZoneFX (id); check (fx != nullptr && fx->id == id, String (id) + " is in the effect list"); }
+    {
+        ZoneFlange f; check (load ("fruity flangus", ints ({ 4, 512, 768, 8, 128, -32, 110, 96 }), f) && std::abs (f.dry->get() - 0.859f) < 0.01f && f.right->get() == 0 && std::abs (f.cross->get() + 0.0625f) < 0.001f, "FL flanger settings come across");
+        f.prepareToPlay (44100, 512); AudioBuffer<float> b (2, 512); MidiBuffer m; double in[2] {}, out[2] {}; Random r (5);
+        for (int k = 0; k < 60; ++k) { for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) { const float v = r.nextFloat() - 0.5f; b.setSample (c, i, v); in[c] += v * v; } f.processBlock (b, m); for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) out[c] += square (b.getSample (c, i)); }
+        check (std::abs (10 * std::log10 (out[1] / in[1]) + 1.3) < 0.2, "...the right side only gets the dry level: " + String (10 * std::log10 (out[1] / in[1]), 2) + " dB");
+        MemoryBlock o; check (! fl::nativeState ("fruity flangus", ints ({ 4, 764, 770, 8, 128, 29, -7, 96 }), o), "...and a flanger with the dry turned down isn't guessed");
+    }
+    {
+        ZoneMax b, c; check (load ("soundgoodizer", ints ({ 3, 1, 814 }), b) && load ("soundgoodizer", ints ({ 3, 2, 814 }), c) && std::abs (b.mix->get() - 0.814f) < 0.01f && b.gain[1]->get() < 7 && c.gain[1]->get() > 10, "Soundgoodizer B and C each have their own sound");
+        ZoneVerb v; check (load ("fruity reeverb 2", ints ({ 10001, 574, 190, 0, 50, 100, 11, 12, 100, 500, 0, 128, 64, 41, 684, 0 }), v) && std::abs (v.mix->get() - 0.234f) < 0.01f && std::abs (v.size->get() - 0.277f) < 0.01f, "a short FL reverb comes across as a short reverb");
+        MemoryBlock o; check (! fl::nativeState ("fruity reeverb 2", ints ({ 10001, 33, 21, 27, 90, 100, 45, 31, 150, 298, 0, 128, 128, 90, 684, 0 }), o), "...and a long one isn't guessed");
+    }
+    for (auto id : { "comp2", "delay2", "stereo", "flange" }) { auto fx = createZoneFX (id); check (fx != nullptr && fx->id == id, String (id) + " is in the effect list"); }
     {
         AppState st; auto add = [&] (const char* n, const char* v) { PluginDescription d; d.name = n; d.manufacturerName = v; d.pluginFormatName = "VST3"; d.fileOrIdentifier = String (n) + ".vst3"; st.knownPlugins.addType (d); };
         add ("Pro-Q 3", "FabFilter"); add ("Other Pro-Q 3", "Other");

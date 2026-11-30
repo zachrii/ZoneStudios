@@ -9,13 +9,13 @@ Zone Comp's SIDECHAIN input.
 0:14 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Sidechain: make the 808 duck under the kick", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Sidechain: make the 808 duck under the kick", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
@@ -32,7 +32,7 @@ Add a compressor to the 808 and set its sidechain to the kick. The 808 now ducks
 
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 sidechain.vtt and sidechain.srt in this folder (generated from the narration and scene timing).

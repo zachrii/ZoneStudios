@@ -45,17 +45,17 @@
           ctx.lineCap = 'round';
           if (pass === 0) { ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = w + 10; ctx.beginPath(); ctx.moveTo(x0, y0 + 8); ctx.lineTo(x1, y1 + 8); ctx.stroke(); continue; }
           const g = ctx.createLinearGradient(x0, y0 - w / 2, x0, y0 + w / 2);
-          g.addColorStop(0, '#ff3b52'); g.addColorStop(.45, '#c40f27'); g.addColorStop(1, '#4a030b');
+          g.addColorStop(0, '#3fb5a8'); g.addColorStop(.45, '#1f7f80'); g.addColorStop(1, '#0c333a');
           ctx.strokeStyle = g; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-          if (i % 2 === 0) { ctx.strokeStyle = 'rgba(20,0,4,.45)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x0, y0, w * 0.32, 0.2, Math.PI - 0.2); ctx.stroke(); }
+          if (i % 2 === 0) { ctx.strokeStyle = 'rgba(0,14,18,.45)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x0, y0, w * 0.32, 0.2, Math.PI - 0.2); ctx.stroke(); }
         }
       // head + eye
       const [hx, hy] = p[N - 1], [px, py] = p[N - 4], ang = Math.atan2(hy - py, hx - px), hw = base * 0.55;
       ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
-      ctx.fillStyle = '#b30d23'; ctx.beginPath(); ctx.ellipse(hw * 0.3, 0, hw * 1.3, hw * 0.78, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffb000'; ctx.beginPath(); ctx.ellipse(hw * 0.75, -hw * 0.32, hw * 0.24, hw * 0.17, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#120202'; ctx.beginPath(); ctx.ellipse(hw * 0.75, -hw * 0.32, hw * 0.05, hw * 0.15, 0, 0, Math.PI * 2); ctx.fill();
-      if (Math.sin(t * 2.2) > 0.6) { ctx.strokeStyle = '#ff2d47'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hw * 1.55, 0); ctx.lineTo(hw * 2.2, 0); ctx.lineTo(hw * 2.45, -hw * 0.2); ctx.moveTo(hw * 2.2, 0); ctx.lineTo(hw * 2.45, hw * 0.2); ctx.stroke(); }
+      ctx.fillStyle = '#1c6a70'; ctx.beginPath(); ctx.ellipse(hw * 0.3, 0, hw * 1.3, hw * 0.78, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff6a45'; ctx.beginPath(); ctx.ellipse(hw * 0.75, -hw * 0.32, hw * 0.24, hw * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#061216'; ctx.beginPath(); ctx.ellipse(hw * 0.75, -hw * 0.32, hw * 0.05, hw * 0.15, 0, 0, Math.PI * 2); ctx.fill();
+      if (Math.sin(t * 2.2) > 0.6) { ctx.strokeStyle = '#ff8260'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hw * 1.55, 0); ctx.lineTo(hw * 2.2, 0); ctx.lineTo(hw * 2.45, -hw * 0.2); ctx.moveTo(hw * 2.2, 0); ctx.lineTo(hw * 2.45, hw * 0.2); ctx.stroke(); }
       ctx.restore();
     };
     const loop = () => { if (running) { t += 0.016; draw(); } requestAnimationFrame(loop); };

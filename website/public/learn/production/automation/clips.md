@@ -9,18 +9,18 @@ Automate volume, tempo, filters and plugin knobs.
 0:11 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Automation clips", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Automation clips", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 8 s | ADD > Automation clip: master volume; draw a fade-in. | Automation clip - box 385, 266, 230, 54 on app-playlist.png | Automation clip | Automation clips move a setting over time. A fade-in on the master is a good first one. |
+| 1 | 0:03 | 8 s | ADD > Automation clip: master volume; draw a fade-in. | Automation clip - box 457, 213, 230, 56 on app-playlist.png | Automation clip | Automation clips move a setting over time. A fade-in on the master is a good first one. |
 
 ## Full narration
 Automation clips move a setting over time. A fade-in on the master is a good first one.
@@ -33,7 +33,7 @@ Automation clips move a setting over time. A fade-in on the master is a good fir
 
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 clips.vtt and clips.srt in this folder (generated from the narration and scene timing).

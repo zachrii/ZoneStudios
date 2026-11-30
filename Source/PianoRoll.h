@@ -212,13 +212,20 @@ public:
                 const bool sel = selected.count (i) > 0;
                 const Colour base = chanCol.interpolatedWith (Colours::black, 0.45f * (1.0f - n.velocity));
                 ColourGradient ng (base.brighter (0.3f), r.getX(), r.getY(), base.darker (0.3f), r.getX(), r.getBottom(), false);
-                g.setGradientFill (ng); g.fillRoundedRectangle (r, 2.5f);
-                g.setColour (sel ? Colours::white : Colours::black.withAlpha (0.8f)); g.drawRoundedRectangle (r, 2.5f, sel ? 1.6f : 1.0f);
+                g.setGradientFill (ng);
+                if (tok::coil)
+                {
+                    // a little snake: a rounded head with an eye where the note starts, a tail that tapers at its end
+                    const float rad = r.getHeight() * 0.5f, tail = jmin (rad * 1.6f, r.getWidth() * 0.35f); Path b; b.startNewSubPath (r.getX() + rad, r.getY()); b.lineTo (r.getRight() - tail, r.getY()); b.quadraticTo (r.getRight() - tail * 0.3f, r.getY() + 1, r.getRight(), r.getCentreY()); b.quadraticTo (r.getRight() - tail * 0.3f, r.getBottom() - 1, r.getRight() - tail, r.getBottom()); b.lineTo (r.getX() + rad, r.getBottom()); b.addArc (r.getX(), r.getY(), rad * 2, rad * 2, MathConstants<float>::pi, MathConstants<float>::twoPi); b.closeSubPath();
+                    g.fillPath (b); g.setColour (sel ? Colours::white : tok::surface0.withAlpha (0.85f)); g.strokePath (b, PathStrokeType (sel ? 1.8f : 1.0f));
+                    if (rad > 3.5f) { g.setColour (tok::surface0); g.fillEllipse (r.getX() + rad * 0.62f, r.getY() + rad * 0.5f, rad * 0.5f, rad * 0.5f); }
+                }
+                else { g.fillRoundedRectangle (r, 2.5f); g.setColour (sel ? Colours::white : Colours::black.withAlpha (0.8f)); g.drawRoundedRectangle (r, 2.5f, sel ? 1.6f : 1.0f); }
                 if (n.slide) { Path t; t.addTriangle (r.getX() + 2, r.getBottom() - 2, r.getX() + 2, r.getY() + 2, r.getX() + jmin (12.0f, r.getWidth() * 0.5f), r.getCentreY()); g.setColour (Colours::white.withAlpha (0.8f)); g.fillPath (t); }
                 if (r.getWidth() > 24 && rowH >= 10)
                 {
                     g.setColour (Colours::white.withAlpha (0.85f)); g.setFont (zfont (jmin (11.0f, rowH - 2.0f), true));
-                    g.drawText (n.label.isNotEmpty() ? n.label : noteName (n.pitch), r.reduced (n.slide ? 13.0f : 3.0f, 0).toNearestInt(), Justification::centredLeft, true);
+                    g.drawText (n.label.isNotEmpty() ? n.label : noteName (n.pitch), r.reduced (n.slide ? 13.0f : 3.0f, 0).withTrimmedLeft (tok::coil ? r.getHeight() * 0.7f : 0.0f).toNearestInt(), Justification::centredLeft, true);
                 }
             }
         // box selection
@@ -246,9 +253,10 @@ public:
             const bool black = MidiMessage::isMidiNoteBlack (pitch);
             const bool down = pitch == heldKey;
             auto r = Rectangle<float> (0, y, (float) keysW - 1, (float) rowH);
-            g.setColour (down ? col::accent : (black ? tok::surface1 : Colour (0xffd9dde2)));
+            const Colour ivory = tok::coil ? tok::bone : Colour (0xffd9dde2);
+            g.setColour (down ? col::accent : (black ? tok::surface1 : ivory));
             g.fillRect (black ? r.withWidth (keysW * 0.62f) : r);
-            if (black) { g.setColour (Colour (0xffd9dde2)); g.fillRect (r.withTrimmedLeft (keysW * 0.62f)); }
+            if (black) { g.setColour (ivory); g.fillRect (r.withTrimmedLeft (keysW * 0.62f)); }
             g.setColour (Colours::black.withAlpha (0.5f)); g.drawHorizontalLine ((int) (y + rowH) - 1, 0, (float) keysW);
             auto it = st.project.keyLabels.find (pitch);
             const bool isC = pitch % 12 == 0;

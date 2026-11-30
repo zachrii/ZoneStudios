@@ -11,13 +11,13 @@ Program kicks, claps and hats; set the length; add swing.
 0:26 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from the practice project "02 Drum Patterns - Practice.zsp".
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Steps, swing and pattern length", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Steps, swing and pattern length", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
@@ -41,7 +41,7 @@ Each box is a sixteenth note. Four boxes make a beat. Program the kick first, it
 - Channel Rack: F6
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 steps.vtt and steps.srt in this folder (generated from the narration and scene timing).

@@ -11,20 +11,20 @@ The six templates, rolling a beat with Loop Starter, and the step-by-step tutori
 0:35 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Templates, Loop Starter and the built-in tutorial", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Templates, Loop Starter and the built-in tutorial", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 12 s | Show the start screen, hover each template card. | FILE > New from template - box 300, 10, 420, 25 on app-playlist.png | FILE > New from template | Every project can start from a template. Trap, Drill and Underground are built for dark, hard-hitting beats; Pop and R&B are smoother; Empty is a blank page. |
-| 2 | 0:15 | 11 s | Open Loop Starter, pick Drill, press roll three times. | Loop Starter - box 840, 52, 410, 34 on app-playlist.png | Loop Starter | Loop Starter writes drums, an 808 and a melody in your key using sounds from your packs. Roll it until something sparks an idea. |
-| 3 | 0:26 | 9 s | Start the built-in tutorial and complete its first step. | Help + tutorial - box 1180, 52, 30, 34 on app-playlist.png | Help + tutorial | If you're brand new, start the built-in tutorial. It points at each control and waits for you, so you learn by doing. |
+| 1 | 0:03 | 12 s | Show the start screen, hover each template card. | FILE > New from template - box 234, 10, 390, 22 on app-playlist.png | FILE > New from template | Every project can start from a template. Trap, Drill and Underground are built for dark, hard-hitting beats; Pop and R&B are smoother; Empty is a blank page. |
+| 2 | 0:15 | 11 s | Open Loop Starter, pick Drill, press roll three times. | Loop Starter - box 8, 418, 42, 46 on app-playlist.png | Loop Starter | Loop Starter writes drums, an 808 and a melody in your key using sounds from your packs. Roll it until something sparks an idea. |
+| 3 | 0:26 | 9 s | Start the built-in tutorial and complete its first step. | Help + tutorial - box 12, 843, 34, 34 on app-playlist.png | Help + tutorial | If you're brand new, start the built-in tutorial. It points at each control and waits for you, so you learn by doing. |
 
 ## Full narration
 Every project can start from a template. Trap, Drill and Underground are built for dark, hard-hitting beats; Pop and R&B are smoother; Empty is a blank page. Loop Starter writes drums, an 808 and a melody in your key using sounds from your packs. Roll it until something sparks an idea. If you're brand new, start the built-in tutorial. It points at each control and waits for you, so you learn by doing.
@@ -39,7 +39,7 @@ Every project can start from a template. Trap, Drill and Underground are built f
 - Zone Assistant: Cmd+K (Ctrl+K on Windows)
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 start-screen.vtt and start-screen.srt in this folder (generated from the narration and scene timing).

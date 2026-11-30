@@ -206,6 +206,12 @@ namespace art
     inline void drawLogo (Graphics& g, Rectangle<float> r, bool small = false)
     {
         if (tok::anaconda) { drawLogoAnaconda (g, r, small); return; }
+        if (tok::coil)
+        {
+            const float ch = r.getHeight() * (small ? 0.52f : 0.5f); AttributedString z;
+            z.append ("ZONE", tok::font (ch, true).withExtraKerningFactor (0.02f), tok::bone); z.append ("  STUDIOS", tok::font (ch * 0.6f).withExtraKerningFactor (0.34f), col::accent);
+            z.setJustification (Justification::centredLeft); z.setWordWrap (AttributedString::none); z.draw (g, r); return;
+        }
         const float h = r.getHeight() * (small ? 0.46f : 0.42f);
         AttributedString a;
         a.append ("ZONE ", Font (FontOptions (h, Font::bold)).withExtraKerningFactor (0.08f), tok::text);
@@ -218,6 +224,25 @@ namespace art
     inline void drawEmblem (Graphics& g, Rectangle<float> r)
     {
         if (tok::anaconda) { drawEmblemAnaconda (g, r); return; }
+        if (tok::coil)
+        {
+            // a snake coiled on itself: two and a quarter turns, thickening to a head with a slit eye
+            const float sz = jmin (r.getWidth(), r.getHeight()), cx = r.getCentreX(), cy = r.getCentreY(); const int n = 90; std::vector<Point<float>> in; Path body;
+            const float turns = MathConstants<float>::twoPi * 2.2f;
+            for (int i = 0; i <= n; ++i)
+            {
+                const float t = (float) i / n, a = -0.6f + turns * t, rad = sz * (0.07f + 0.34f * t), half = sz * (0.018f + 0.052f * t);
+                const Point<float> o (cx + (rad + half) * std::sin (a), cy - (rad + half) * std::cos (a)); if (i == 0) body.startNewSubPath (o); else body.lineTo (o);
+                in.push_back ({ cx + (rad - half) * std::sin (a), cy - (rad - half) * std::cos (a) });
+            }
+            for (size_t i = in.size(); i-- > 0;) body.lineTo (in[i]);
+            body.closeSubPath();
+            ColourGradient gr (col::ember, cx, cy, col::accent, cx + sz * 0.4f, cy, true); g.setGradientFill (gr); g.fillPath (body);
+            const float a = -0.6f + turns, hx = cx + sz * 0.41f * std::sin (a), hy = cy - sz * 0.41f * std::cos (a), hr = sz * 0.1f;
+            g.setColour (col::accent.brighter (0.2f)); g.fillEllipse (hx - hr, hy - hr, hr * 2, hr * 2);
+            Path slit; slit.addEllipse (-hr * 0.2f, -hr * 0.65f, hr * 0.4f, hr * 1.3f); g.setColour (tok::surface0); g.fillPath (slit, AffineTransform::rotation (a).translated (hx, hy));
+            return;
+        }
         auto sq = r.withSizeKeepingCentre (jmin (r.getWidth(), r.getHeight()), jmin (r.getWidth(), r.getHeight())).reduced (1.0f);
         g.setColour (col::accent); g.fillRoundedRectangle (sq, sq.getWidth() * 0.22f);
         auto z = sq.reduced (sq.getWidth() * 0.27f);
@@ -230,6 +255,23 @@ namespace art
     inline void paintBackdrop (Graphics& g, Rectangle<float> r, float strength = 1.0f)
     {
         if (tok::anaconda) { paintBackdropAnaconda (g, r, strength); return; }
+        if (tok::coil)
+        {
+            g.setColour (tok::surface0); g.fillRect (r);
+            // rows of scales that fade towards the top, like skin catching light from below
+            const float w = 46, h = 40; const Colour base (col::scaleBase);
+            for (int row = 0; row * h * 0.62f < r.getHeight() + h; ++row)
+                for (float x = r.getX() - w + (row & 1 ? w * 0.5f : 0); x < r.getRight(); x += w)
+                {
+                    const float y = r.getBottom() - h * 0.4f - (float) row * h * 0.62f, depth = jlimit (0.0f, 1.0f, (y - r.getY()) / r.getHeight());
+                    auto sc = coil::scale ({ x + 1, y - h * 0.4f, w - 2, h });
+                    g.setColour (base.withAlpha (strength * (0.02f + 0.16f * depth * depth))); g.fillPath (sc);
+                    g.setColour (base.brighter (0.8f).withAlpha (strength * (0.015f + 0.10f * depth * depth))); g.strokePath (sc, PathStrokeType (1.0f));
+                }
+            ColourGradient glow (col::accent.withAlpha (0.07f * strength), r.getRight(), r.getBottom(), Colours::transparentBlack, r.getRight() - r.getWidth() * 0.55f, r.getY() + r.getHeight() * 0.2f, true);
+            g.setGradientFill (glow); g.fillRect (r);
+            return;
+        }
         ignoreUnused (strength);
         ColourGradient bg (tok::surface1, r.getCentreX(), r.getY(), tok::surface0, r.getCentreX(), r.getY() + r.getHeight() * 0.6f, false);
         g.setGradientFill (bg); g.fillRect (r);
@@ -238,14 +280,14 @@ namespace art
     // cached backdrop image for a given size
     struct BackdropCache
     {
-        Image img; int w = 0, h = 0, version = -1; float scale = 0;
+        Image img; int w = 0, h = 0, version = -1, look = -1; float scale = 0;
         // rendered at the screen's real pixel density (2x on Retina, 1.25-2x on scaled Windows screens)
         const Image& get (int width, int height, float strength = 1.0f, float pixelScale = 1.0f)
         {
             pixelScale = jlimit (1.0f, 4.0f, pixelScale);
-            if (width != w || height != h || ! img.isValid() || version != col::themeVersion || std::abs (pixelScale - scale) > 0.01f)
+            if (width != w || height != h || ! img.isValid() || version != col::themeVersion || look != tok::lookVersion || std::abs (pixelScale - scale) > 0.01f)
             {
-                w = width; h = height; version = col::themeVersion; scale = pixelScale;
+                w = width; h = height; version = col::themeVersion; look = tok::lookVersion; scale = pixelScale;
                 img = Image (Image::RGB, jmax (1, (int) std::ceil (w * scale)), jmax (1, (int) std::ceil (h * scale)), false);
                 Graphics g (img);
                 g.addTransform (AffineTransform::scale (scale));
@@ -341,6 +383,16 @@ public:
     void paintButton (Graphics& g, bool over, bool down) override
     {
         if (tok::anaconda) { paintAnaconda (g, over, down); return; }
+        if (tok::coil)
+        {
+            auto rc = getLocalBounds().toFloat().reduced (1.5f); const bool lit = getToggleState(); auto shape = coil::leaf (rc, jmin (rc.getWidth(), rc.getHeight()) * 0.36f);
+            if (lit) { g.setColour (col::accent); g.fillPath (shape); }
+            else if (over || down) { g.setColour (down ? tok::surface3 : tok::surface4); g.fillPath (shape); }
+            if (hasKeyboardFocus (false)) { g.setColour (col::accent); g.strokePath (shape, PathStrokeType (tok::focusRing)); }
+            const float sc = jmin (rc.getWidth(), rc.getHeight()) * 0.66f;
+            art::drawIcon (g, icon, rc.withSizeKeepingCentre (sc, sc), lit ? tok::onAccent() : (over ? tok::bone : tok::textMuted));
+            return;
+        }
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         const bool on = getToggleState();
         if (on) { g.setColour (tok::accentSoft()); g.fillRoundedRectangle (r, tok::radiusSm); g.setColour (col::accent.withAlpha (0.55f)); g.drawRoundedRectangle (r.reduced (0.5f), tok::radiusSm, 1.0f); }

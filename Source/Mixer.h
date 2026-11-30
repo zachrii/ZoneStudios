@@ -103,8 +103,9 @@ public:
         const bool sel = st.selectedMixer == track;
         auto r = getLocalBounds().toFloat().reduced (1);
         ColourGradient bg (sel ? tok::border : tok::surface2, 0, r.getY(), tok::surface0, 0, r.getBottom(), false);
-        g.setGradientFill (bg); g.fillRoundedRectangle (r, 3);
-        g.setColour (sel ? col::accent : tok::surface4); g.drawRoundedRectangle (r, 3, sel ? 1.5f : 1.0f);
+        g.setGradientFill (bg);
+        if (tok::coil) { auto shape = coil::leaf (r, 16.0f, 4.0f); g.fillPath (shape); g.setColour (sel ? col::accent : tok::border); g.strokePath (shape, PathStrokeType (sel ? 1.8f : 1.0f)); }
+        else { g.fillRoundedRectangle (r, 3); g.setColour (sel ? col::accent : tok::surface4); g.drawRoundedRectangle (r, 3, sel ? 1.5f : 1.0f); }
         // number + name
         g.setColour (track == 0 ? col::accent : col::dim); g.setFont (zfont (11.0f, true));
         g.drawText (track == 0 ? "M" : String (track), 0, 3, getWidth(), 14, Justification::centred);
@@ -115,13 +116,14 @@ public:
         { g.setColour (col::ember); g.setFont (zfont (9.0f, true)); g.drawText ("MIC", 0, 22, getWidth(), 12, Justification::centred); }
         // meter
         auto m = meterRect();
-        g.setColour (Colours::black); g.fillRect (m);
+        g.setColour (tok::coil ? tok::surface0 : Colours::black); g.fillRect (m);
         auto drawBar = [&] (Rectangle<float> b, float pk)
         {
             const float db = Decibels::gainToDecibels (pk, -60.0f), h = jlimit (0.0f, 1.0f, (db + 60.0f) / 63.0f) * b.getHeight();
             ColourGradient mg (tok::meterHigh, 0, b.getY(), tok::meterLow, 0, b.getBottom(), false);
             mg.addColour (0.08, tok::meterHigh); mg.addColour (0.2, tok::meterMid); mg.addColour (0.35, tok::meterLow);
             g.setGradientFill (mg); g.fillRect (b.withTop (b.getBottom() - h));
+            if (tok::coil) { g.setColour (tok::surface0.withAlpha (0.75f)); for (float y = b.getBottom() - 5; y > b.getY(); y -= 5) { Path v; v.startNewSubPath (b.getX(), y); v.lineTo (b.getCentreX(), y + 2); v.lineTo (b.getRight(), y); g.strokePath (v, PathStrokeType (1.0f)); } }      // the level is a ladder of scales
         };
         drawBar (m.withWidth (m.getWidth() * 0.5f - 0.5f), mt.peakL.load());
         drawBar (m.withTrimmedLeft (m.getWidth() * 0.5f + 0.5f), mt.peakR.load());
@@ -430,7 +432,8 @@ private:
     {
         auto r = side.getLocalBounds().reduced (10);
         r.removeFromTop (44);
-        for (auto* b : slotBtns) { b->setBounds (r.removeFromTop (24)); r.removeFromTop (2); }
+        const int slotH = jlimit (15, 24, (r.getHeight() - 290) / jmax (1, slotBtns.size()) - 2);      // everything below always stays in view
+        for (auto* b : slotBtns) { b->setBounds (r.removeFromTop (slotH)); r.removeFromTop (2); }
         r.removeFromTop (22);
         outBox.setBounds (r.removeFromTop (26));
         r.removeFromTop (22);

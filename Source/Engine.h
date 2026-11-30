@@ -245,10 +245,10 @@ public:
     {
         const ScopedNoDenormals noDenormals;
         for (int c = 0; c < numOut; ++c) if (out[c]) FloatVectorOperations::clear (out[c], n);
+        const ScopedTryLock sl (project.lock);
+        if (! sl.isLocked() || n > maxBlock) return;     // UI is mid-edit: skip one block (played notes wait in the collector, so none hang)
         MidiBuffer midi;
         midiCollector.removeNextBlockOfMessages (midi, n);
-        const ScopedTryLock sl (project.lock);
-        if (! sl.isLocked() || n > maxBlock) return;     // UI is mid-edit: skip one block
         processBlock (in, numIn, out, numOut, n, true, &midi);
     }
 

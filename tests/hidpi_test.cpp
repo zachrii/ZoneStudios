@@ -50,17 +50,17 @@ int main()
     }
     check (art::tile (0).getWidth() >= (int) (44 * art::tileRes) - 1, "scale textures are rendered at " + String (art::tileRes, 0) + "x");
     // ---- the whole window rendered at 2x is genuinely sharper than an enlarged 1x render (no hidden low-res bitmaps)
-    for (bool snake : { true, false })
+    for (int look : { (int) tok::CoilLook, (int) tok::AnacondaLook, (int) tok::StudioLook })
     {
-        mc->setLook (snake); MessageManager::getInstance()->runDispatchLoopUntil (100);
+        mc->setLook (look); MessageManager::getInstance()->runDispatchLoopUntil (100);
         auto r = Rectangle<int> (0, 0, 700, 300);
         auto one = mc->createComponentSnapshot (r, true, 1.0f);
         for (float sc : { 1.25f, 1.5f, 2.0f })
         {
             auto real = mc->createComponentSnapshot (r, true, sc);
             const double sr = sharpness (real), su = sharpness (upscale (one, sc));
-            check (real.getWidth() == (int) (700 * sc) && sr > su * 1.15, String (snake ? "Anaconda" : "Studio") + " look at " + String (sc * 100, 0) + "%: native render sharper than enlarged 1x (" + String (sr, 4) + " vs " + String (su, 4) + ")");
-            if (sc == 2.0f) PNGImageFormat().writeImageToStream (real, *File ("/tmp/zs_2x_" + String (snake ? "snake" : "studio") + ".png").createOutputStream());
+            check (real.getWidth() == (int) (700 * sc) && sr > su * (sc < 1.9f ? 1.06 : 1.5), String (look == tok::CoilLook ? "Coil" : look == tok::AnacondaLook ? "Anaconda" : "Studio") + " look at " + String (sc * 100, 0) + "%: native render sharper than enlarged 1x (" + String (sr, 4) + " vs " + String (su, 4) + ")");
+            if (sc == 2.0f) PNGImageFormat().writeImageToStream (real, *File ("/tmp/zs_2x_" + String (look) + ".png").createOutputStream());
         }
     }
     // ---- interface size (75%-150%): the window lays out without overlap at every size

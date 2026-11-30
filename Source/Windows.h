@@ -115,8 +115,17 @@ public:
             g.setGradientFill (gr); g.fillRect (bar);
             g.saveState(); g.reduceClipRegion (bar.toNearestInt()); art::tiledFill (g, 2, 0.18f); g.fillRect (bar); g.restoreState();
         }
+        else if (tok::coil)
+        {
+            // the title is a tab that tapers off like a tail, not a bar across the window
+            g.setColour (tok::surface0); g.fillRect (bar);
+            const float tw = jmin (bar.getWidth() - 110.0f, GlyphArrangement::getStringWidth (tok::font (tok::fsTitle, true), title) + (subtitle.isNotEmpty() ? GlyphArrangement::getStringWidth (tok::font (tok::fsSmall), subtitle) + 10 : 0) + titleH + 22.0f), by = bar.getBottom(), ty = bar.getY() + 3;
+            Path tab; tab.startNewSubPath (0, by); tab.lineTo (0, ty + 8); tab.quadraticTo (0, ty, 8, ty); tab.lineTo (tw, ty); tab.cubicTo (tw + 26, ty, tw + 22, by, tw + 74, by); tab.closeSubPath();
+            g.setColour (front ? tok::surface3 : tok::surface2); g.fillPath (tab);
+            if (front) { Path edge; edge.startNewSubPath (0, ty + 8); edge.quadraticTo (0, ty, 8, ty); edge.lineTo (tw, ty); edge.cubicTo (tw + 26, ty, tw + 22, by, tw + 74, by); ColourGradient eg (col::accent, 0, 0, col::accent.withAlpha (0.0f), tw + 74, 0, false); g.setGradientFill (eg); g.strokePath (edge, PathStrokeType (1.6f)); }
+        }
         else { g.setColour (front ? tok::surface3 : tok::surface2); g.fillRect (bar); }
-        g.setColour (front ? tok::accent : tok::border); g.fillRect (bar.removeFromBottom (1.0f).withTrimmedLeft (isDocked() ? 0.0f : 0.0f));
+        g.setColour (front && ! tok::coil ? tok::accent : tok::border); g.fillRect (bar.removeFromBottom (1.0f).withTrimmedLeft (isDocked() ? 0.0f : 0.0f));
         auto ic = bar.removeFromLeft ((float) titleH).reduced (6);
         art::drawIcon (g, icon, ic, front ? tok::accent : tok::textMuted);
         g.setColour (front ? tok::text : tok::textMuted); g.setFont (tok::font (tok::fsTitle, true));
@@ -395,7 +404,7 @@ public:
                 case DockSide::Right:  sd.region = a.removeFromRight (size);  div = a.removeFromRight (divW); break;
                 default: break;
             }
-            sd.divider.setBounds (div); sd.divider.setVisible (true); sd.divider.toFront (false);
+            sd.divider.setBounds (div); sd.divider.setVisible (true); sd.divider.toBack();      // never over a floating window
             auto reg = sd.region;
             const bool tabbed = sd.openCount() > 1;
             sd.tabs.setVisible (tabbed);

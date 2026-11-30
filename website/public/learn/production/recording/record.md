@@ -10,19 +10,19 @@ Set up the mic, arm a track, count in and record.
 0:18 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Record your first take", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Record your first take", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 6 s | Click the REC dot on the Vocals track. | Arm the track - box 237, 208, 145, 54 on app-playlist.png | Arm the track | Click the record dot on the track you want to sing on. |
-| 2 | 0:09 | 9 s | Press R, sing two bars, press R again. | Record: R - box 838, 5, 34, 36 on app-playlist.png | Record: R | Press R to record. When you stop, the take lands on the track, lined up with the beat even after your interface's latency. |
+| 1 | 0:03 | 6 s | Click the REC dot on the Vocals track. | Arm the track - box 309, 155, 145, 56 on app-playlist.png | Arm the track | Click the record dot on the track you want to sing on. |
+| 2 | 0:09 | 9 s | Press R, sing two bars, press R again. | Record: R - box 722, 948, 30, 34 on app-playlist.png | Record: R | Press R to record. When you stop, the take lands on the track, lined up with the beat even after your interface's latency. |
 
 ## Full narration
 Click the record dot on the track you want to sing on. Press R to record. When you stop, the take lands on the track, lined up with the beat even after your interface's latency.
@@ -39,7 +39,7 @@ Click the record dot on the track you want to sing on. Press R to record. When y
 - Play / stop: Space
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 record.vtt and record.srt in this folder (generated from the narration and scene timing).

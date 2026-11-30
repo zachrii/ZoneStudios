@@ -23,10 +23,10 @@ export const courses = [
     ],
     shortcuts: [["Play / stop", "Space"], ["Channel Rack", "F6"], ["Save", "Cmd+S"]],
     scenes: [
-      { s: "app-playlist", box: [0, 0, 300, 90], label: "Zone Studios", shot: "Launch the app from the Dock / Start menu so the start screen appears.", vo: "Welcome to Zone Studios. In the next five minutes you'll make a beat, change it, and save it.", dur: 7 },
-      { s: "app-playlist", box: [775, 5, 95, 36], label: "Play: Space", shot: "Pick the Trap template, then press Space. Leave the beat playing for two bars.", vo: "Start from the Trap template. It loads drums, an 808 and a melody at 140 BPM. Press the space bar to hear it.", dur: 10 },
-      { s: "app-overview", box: [525, 195, 725, 165], label: "Steps = 16th notes", shot: "Press F6. Click three empty kick steps, then click one lit step to remove it.", vo: "Press F6 for the Channel Rack. Each row is a sound and each box is a sixteenth note. Click a box to add a hit, click it again to remove it.", dur: 14 },
-      { s: "app-playlist", box: [300, 10, 60, 25], label: "File > Save: Cmd+S", shot: "Press Cmd+S, type a name, press Enter.", vo: "When it sounds good, press Command S, or Control S on Windows, and give your project a name. That's your first beat.", dur: 9 },
+      { s: "app-playlist", box: [0, 0, 190, 40], label: "Zone Studios", shot: "Launch the app from the Dock / Start menu so the start screen appears.", vo: "Welcome to Zone Studios. In the next five minutes you'll make a beat, change it, and save it.", dur: 7 },
+      { s: "app-playlist", box: [622, 946, 34, 38], label: "Play: Space", shot: "Pick the Trap template, then press Space. Leave the beat playing for two bars.", vo: "Start from the Trap template. It loads drums, an 808 and a melody at 140 BPM. Press the space bar to hear it.", dur: 10 },
+      { s: "app-overview", box: [354, 144, 728, 166], label: "Steps = 16th notes", shot: "Press F6. Click three empty kick steps, then click one lit step to remove it.", vo: "Press F6 for the Channel Rack. Each row is a sound and each box is a sixteenth note. Click a box to add a hit, click it again to remove it.", dur: 14 },
+      { s: "app-playlist", box: [234, 10, 28, 22], label: "File > Save: Cmd+S", shot: "Press Cmd+S, type a name, press Enter.", vo: "When it sounds good, press Command S, or Control S on Windows, and give your project a name. That's your first beat.", dur: 9 },
     ],
   },
   {
@@ -40,9 +40,9 @@ export const courses = [
     ],
     shortcuts: [["Zone Assistant", "Cmd+K"]],
     scenes: [
-      { s: "app-playlist", box: [300, 10, 420, 25], label: "FILE > New from template", shot: "Show the start screen, hover each template card.", vo: "Every project can start from a template. Trap, Drill and Underground are built for dark, hard-hitting beats; Pop and R&B are smoother; Empty is a blank page.", dur: 12 },
-      { s: "app-playlist", box: [840, 52, 410, 34], label: "Loop Starter", shot: "Open Loop Starter, pick Drill, press roll three times.", vo: "Loop Starter writes drums, an 808 and a melody in your key using sounds from your packs. Roll it until something sparks an idea.", dur: 11 },
-      { s: "app-playlist", box: [1180, 52, 30, 34], label: "Help + tutorial", shot: "Start the built-in tutorial and complete its first step.", vo: "If you're brand new, start the built-in tutorial. It points at each control and waits for you, so you learn by doing.", dur: 9 },
+      { s: "app-playlist", box: [234, 10, 390, 22], label: "FILE > New from template", shot: "Show the start screen, hover each template card.", vo: "Every project can start from a template. Trap, Drill and Underground are built for dark, hard-hitting beats; Pop and R&B are smoother; Empty is a blank page.", dur: 12 },
+      { s: "app-playlist", box: [8, 418, 42, 46], label: "Loop Starter", shot: "Open Loop Starter, pick Drill, press roll three times.", vo: "Loop Starter writes drums, an 808 and a melody in your key using sounds from your packs. Roll it until something sparks an idea.", dur: 11 },
+      { s: "app-playlist", box: [12, 843, 34, 34], label: "Help + tutorial", shot: "Start the built-in tutorial and complete its first step.", vo: "If you're brand new, start the built-in tutorial. It points at each control and waits for you, so you learn by doing.", dur: 9 },
     ],
   },
   ]
@@ -64,11 +64,11 @@ export const courses = [
     ],
     shortcuts: [["Playlist", "F5"], ["Channel Rack", "F6"], ["Piano Roll", "F7"], ["Browser", "F8"], ["Mixer", "F9"], ["Drum Pads", "F2"], ["Keyboard", "F3"]],
     scenes: [
-      { s: "app-playlist", box: [235, 95, 1355, 875], label: "Playlist (F5)", shot: "Press F5. Scroll the arrangement slowly.", vo: "The Playlist is your song from left to right. Patterns, audio and automation clips sit on tracks.", dur: 8 },
-      { s: "app-overview", box: [270, 133, 1020, 430], label: "Channel Rack (F6)", shot: "Press F6 to open the Channel Rack.", vo: "The Channel Rack holds your sounds. Each row has volume, pan, its mixer insert and a row of steps.", dur: 9 },
+      { s: "app-playlist", box: [302, 44, 1290, 880], label: "Playlist (F5)", shot: "Press F5. Scroll the arrangement slowly.", vo: "The Playlist is your song from left to right. Patterns, audio and automation clips sit on tracks.", dur: 8 },
+      { s: "app-overview", box: [98, 80, 1020, 430], label: "Channel Rack (F6)", shot: "Press F6 to open the Channel Rack.", vo: "The Channel Rack holds your sounds. Each row has volume, pan, its mixer insert and a row of steps.", dur: 9 },
       { s: "piano-roll", box: [70, 100, 1068, 370], label: "Piano Roll (F7)", shot: "Select the melody channel and press F7.", vo: "The Piano Roll is for anything with notes: melodies, chords and 808s. Higher rows are higher notes.", dur: 8 },
-      { s: "mixer", box: [0, 0, 1075, 480], label: "Mixer (F9)", shot: "Press F9 and move one fader.", vo: "The Mixer is where every sound gets its level and its effects. You'll spend a whole course here later.", dur: 8 },
-      { s: "app-playlist", box: [1260, 50, 330, 38], label: "Hint bar", shot: "Hover the cursor over three different buttons; zoom on the hint bar.", vo: "Not sure what something does? Hover over it and read the hint bar in the top right corner.", dur: 8 },
+      { s: "mixer", box: [0, 0, 1248, 480], label: "Mixer (F9)", shot: "Press F9 and move one fader.", vo: "The Mixer is where every sound gets its level and its effects. You'll spend a whole course here later.", dur: 8 },
+      { s: "app-playlist", box: [985, 6, 606, 28], label: "Hint bar", shot: "Hover the cursor over three different buttons; zoom on the hint bar.", vo: "Not sure what something does? Hover over it and read the hint bar in the top right corner.", dur: 8 },
     ],
   },
   {
@@ -104,7 +104,7 @@ export const courses = [
     ],
     shortcuts: [["Show / hide Browser", "F8"]],
     scenes: [
-      { s: "app-playlist", box: [172, 123, 50, 22], label: "+ KIT", shot: "Click + KIT and choose a kit zip from Downloads.", vo: "Got a drum kit? Click plus kit and choose the folder or the zip. You can also just drag it onto the Browser.", dur: 9 },
+      { s: "app-playlist", box: [237, 98, 54, 24], label: "+ KIT", shot: "Click + KIT and choose a kit zip from Downloads.", vo: "Got a drum kit? Click plus kit and choose the folder or the zip. You can also just drag it onto the Browser.", dur: 9 },
       { s: "browser-kits", box: [0, 60, 300, 400], label: "Tagged automatically", shot: "Open Drum kits and expand the imported kit.", vo: "Zone Studios reads the file and folder names and sorts every sound: kicks, snares, hats, 808s, loops. Keys and tempos in the names are read too.", dur: 11 },
     ],
   },
@@ -120,8 +120,8 @@ export const courses = [
     ],
     shortcuts: [],
     scenes: [
-      { s: "app-playlist", box: [5, 150, 218, 24], label: "Filter by type", shot: "Choose 808s in the filter, click three sounds to preview.", vo: "Choose a type to see only those sounds. Click any sound to hear it.", dur: 7 },
-      { s: "app-playlist", box: [5, 122, 162, 24], label: "key:  bpm:", shot: "Type 'key:cm bpm:140' in the search box.", vo: "Searching for a loop in C minor around 140? Type key colon C m and bpm colon 140. Ranges work too: bpm 130 to 150.", dur: 10 },
+      { s: "app-playlist", box: [64, 125, 228, 24], label: "Filter by type", shot: "Choose 808s in the filter, click three sounds to preview.", vo: "Choose a type to see only those sounds. Click any sound to hear it.", dur: 7 },
+      { s: "app-playlist", box: [64, 97, 170, 26], label: "key:  bpm:", shot: "Type 'key:cm bpm:140' in the search box.", vo: "Searching for a loop in C minor around 140? Type key colon C m and bpm colon 140. Ranges work too: bpm 130 to 150.", dur: 10 },
     ],
   },
   ]
@@ -300,7 +300,7 @@ export const courses = [
     ],
     shortcuts: [],
     scenes: [
-      { s: "app-playlist", box: [395, 10, 40, 25], label: "ADD > Synth", shot: "Open ADD > Synth > FM Bell.", vo: "Add a synth from the add menu. The FM and wavetable presets are a quick way to hear the new engines.", dur: 8 },
+      { s: "app-playlist", box: [308, 10, 28, 22], label: "ADD > Synth", shot: "Open ADD > Synth > FM Bell.", vo: "Add a synth from the add menu. The FM and wavetable presets are a quick way to hear the new engines.", dur: 8 },
     ],
   },
   ]
@@ -321,9 +321,9 @@ export const courses = [
     ],
     shortcuts: [["Draw / select / slice / mute / delete", "P / E / C / T / D"], ["Duplicate", "Cmd+D"], ["Pattern / song", "L"], ["Zoom", "Cmd+wheel"]],
     scenes: [
-      { s: "app-playlist", box: [385, 147, 1205, 58], label: "Patterns on tracks", shot: "Place the Intro pattern, then the Verse twice.", vo: "Pick a pattern and click on a track to place it. Build the song from left to right.", dur: 8 },
-      { s: "app-playlist", box: [385, 125, 1205, 20], label: "Markers + loop", shot: "Add Intro, Verse and Hook markers; shift-drag a loop over the hook.", vo: "Markers name your sections. Shift-drag the ruler to loop just the hook while you work on it.", dur: 9 },
-      { s: "app-playlist", box: [238, 98, 150, 26], label: "P  E  C  T  D", shot: "Switch tools with the keys, slice one clip.", vo: "Five tools: draw, select, slice, mute and delete. Command scroll zooms smoothly towards your mouse.", dur: 8 },
+      { s: "app-playlist", box: [457, 97, 1128, 57], label: "Patterns on tracks", shot: "Place the Intro pattern, then the Verse twice.", vo: "Pick a pattern and click on a track to place it. Build the song from left to right.", dur: 8 },
+      { s: "app-playlist", box: [457, 74, 1128, 22], label: "Markers + loop", shot: "Add Intro, Verse and Hook markers; shift-drag a loop over the hook.", vo: "Markers name your sections. Shift-drag the ruler to loop just the hook while you work on it.", dur: 9 },
+      { s: "app-playlist", box: [308, 46, 152, 26], label: "P  E  C  T  D", shot: "Switch tools with the keys, slice one clip.", vo: "Five tools: draw, select, slice, mute and delete. Command scroll zooms smoothly towards your mouse.", dur: 8 },
     ],
   },
   ]
@@ -344,8 +344,8 @@ export const courses = [
     ],
     shortcuts: [["Record", "R"], ["Play / stop", "Space"]],
     scenes: [
-      { s: "app-playlist", box: [237, 208, 145, 54], label: "Arm the track", shot: "Click the REC dot on the Vocals track.", vo: "Click the record dot on the track you want to sing on.", dur: 6 },
-      { s: "app-playlist", box: [838, 5, 34, 36], label: "Record: R", shot: "Press R, sing two bars, press R again.", vo: "Press R to record. When you stop, the take lands on the track, lined up with the beat even after your interface's latency.", dur: 9 },
+      { s: "app-playlist", box: [309, 155, 145, 56], label: "Arm the track", shot: "Click the REC dot on the Vocals track.", vo: "Click the record dot on the track you want to sing on.", dur: 6 },
+      { s: "app-playlist", box: [722, 948, 30, 34], label: "Record: R", shot: "Press R, sing two bars, press R again.", vo: "Press R to record. When you stop, the take lands on the track, lined up with the beat even after your interface's latency.", dur: 9 },
     ],
   },
   {
@@ -360,8 +360,8 @@ export const courses = [
     ],
     shortcuts: [["Slice", "C"]],
     scenes: [
-      { s: "app-playlist", box: [614, 208, 460, 54], label: "TAKE 3/3", shot: "Record three passes over a 4-bar loop; show the take badge.", vo: "With a loop region set, every pass becomes a new take. The newest one plays; the others wait underneath.", dur: 10 },
-      { s: "app-playlist", box: [385, 125, 600, 20], label: "Punch range", shot: "Right-click the ruler, Punch in here, then Punch out here two bars later.", vo: "To fix just one line, set a punch range. Only those bars are kept, and recording starts a bar early so you can feel the lead-in.", dur: 11 },
+      { s: "app-playlist", box: [688, 155, 460, 56], label: "TAKE 3/3", shot: "Record three passes over a 4-bar loop; show the take badge.", vo: "With a loop region set, every pass becomes a new take. The newest one plays; the others wait underneath.", dur: 10 },
+      { s: "app-playlist", box: [457, 74, 600, 22], label: "Punch range", shot: "Right-click the ruler, Punch in here, then Punch out here two bars later.", vo: "To fix just one line, set a punch range. Only those bars are kept, and recording starts a bar early so you can feel the lead-in.", dur: 11 },
     ],
   },
   ]
@@ -384,7 +384,7 @@ export const courses = [
     shortcuts: [["Mixer", "F9"]],
     scenes: [
       { s: "mixer", box: [155, 5, 64, 470], label: "Vocals insert", shot: "Press F9 and click the Vocals strip.", vo: "Each sound has its own insert. Select the vocals to see its ten effect slots on the right.", dur: 8 },
-      { s: "mixer", box: [1088, 55, 230, 75], label: "Effect slots", shot: "Click an empty slot and add De-Esser, then Zone Comp.", vo: "Add effects top to bottom: gate, de-esser, compressor, EQ, then reverb or delay. Order matters, the signal flows down.", dur: 10 },
+      { s: "mixer", box: [1258, 52, 232, 172], label: "Effect slots", shot: "Click an empty slot and add De-Esser, then Zone Comp.", vo: "Add effects top to bottom: gate, de-esser, compressor, EQ, then reverb or delay. Order matters, the signal flows down.", dur: 10 },
     ],
   },
   ]
@@ -405,7 +405,7 @@ export const courses = [
     shortcuts: [["Mixer", "F9"]],
     scenes: [
       { s: "mixer", box: [225, 5, 64, 470], label: "Fader, M, S", shot: "Solo the kick, then bring its fader down a little.", vo: "Mute, solo, pan, and the fader. Start every mix with levels before effects.", dur: 8 },
-      { s: "mixer", box: [1088, 318, 230, 150], label: "Output + sends", shot: "Route the hats to insert 10 and add a send to a reverb insert.", vo: "Output routes a track to the master or to a bus. Sends share one reverb between many sounds.", dur: 9 },
+      { s: "mixer", box: [1258, 226, 232, 194], label: "Output + sends", shot: "Route the hats to insert 10 and add a send to a reverb insert.", vo: "Output routes a track to the master or to a bus. Sends share one reverb between many sounds.", dur: 9 },
     ],
   },
   {
@@ -425,7 +425,7 @@ export const courses = [
 },
 {
   id: "effects", title: "Using Effects and Plugins", level: "Intermediate",
-  blurb: "The 25 built-in effects, your own AU / VST3 plugins, and presets.",
+  blurb: "The 31 built-in effects, your own AU / VST3 plugins, and presets.",
   lessons: [
   {
     id: "builtin-fx", title: "The built-in effects", minutes: 8,
@@ -454,7 +454,7 @@ export const courses = [
     ],
     shortcuts: [],
     scenes: [
-      { s: "app-playlist", box: [5, 285, 220, 22], label: "Plugin database", shot: "Open Plugin database > Installed plugins, double-click an instrument.", vo: "Scan once, and your instruments show up in the browser. VST3 works on Mac and Windows, Audio Units on Mac.", dur: 9 },
+      { s: "app-playlist", box: [62, 262, 232, 20], label: "Plugin database", shot: "Open Plugin database > Installed plugins, double-click an instrument.", vo: "Scan once, and your instruments show up in the browser. VST3 works on Mac and Windows, Audio Units on Mac.", dur: 9 },
     ],
   },
   ]
@@ -474,7 +474,7 @@ export const courses = [
     ],
     shortcuts: [],
     scenes: [
-      { s: "app-playlist", box: [385, 266, 230, 54], label: "Automation clip", shot: "ADD > Automation clip: master volume; draw a fade-in.", vo: "Automation clips move a setting over time. A fade-in on the master is a good first one.", dur: 8 },
+      { s: "app-playlist", box: [457, 213, 230, 56], label: "Automation clip", shot: "ADD > Automation clip: master volume; draw a fade-in.", vo: "Automation clips move a setting over time. A fade-in on the master is a good first one.", dur: 8 },
     ],
   },
   {
@@ -507,7 +507,7 @@ export const courses = [
     ],
     shortcuts: [["Export", "Cmd+E"], ["Audio Logger", "Cmd+L"]],
     scenes: [
-      { s: "app-playlist", box: [300, 10, 40, 25], label: "Cmd+E", shot: "Press Cmd+E and export WAV + stems.", vo: "Command E exports your song. Tick stems and you also get one file per mixer track, ready for a mix engineer.", dur: 9 },
+      { s: "app-playlist", box: [234, 10, 28, 22], label: "Cmd+E", shot: "Press Cmd+E and export WAV + stems.", vo: "Command E exports your song. Tick stems and you also get one file per mixer track, ready for a mix engineer.", dur: 9 },
     ],
   },
   ]
@@ -540,7 +540,7 @@ export const courses = [
     ],
     shortcuts: [],
     scenes: [
-      { s: "app-playlist", box: [1150, 52, 34, 34], label: "Live Session", shot: "Host a session and join from a second computer.", vo: "Live session lets two people work on the same project at the same time, from anywhere.", dur: 8 },
+      { s: "app-playlist", box: [8, 598, 42, 46], label: "Live Session", shot: "Host a session and join from a second computer.", vo: "Live session lets two people work on the same project at the same time, from anywhere.", dur: 8 },
     ],
   },
   {
@@ -553,7 +553,7 @@ export const courses = [
     ],
     shortcuts: [],
     scenes: [
-      { s: "app-playlist", box: [300, 10, 40, 25], label: "FILE > Import .flp", shot: "Import an .flp and play it.", vo: "Moving from FL Studio? Import your projects: patterns, playlist, mixer and your third-party plugins' settings come with them.", dur: 9 },
+      { s: "app-playlist", box: [234, 10, 28, 22], label: "FILE > Import .flp", shot: "Import an .flp and play it.", vo: "Moving from FL Studio? Import your projects: patterns, playlist, mixer and your third-party plugins' settings come with them.", dur: 9 },
     ],
   },
   {

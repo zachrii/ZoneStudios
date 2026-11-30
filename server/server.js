@@ -15,6 +15,11 @@ const PORT = parseInt(process.env.PORT || "8080", 10);
 const BLOB_DIR = process.env.BLOB_DIR || path.join(os.tmpdir(), "zone-collab-blobs");
 const MAX_BLOB = 200 * 1024 * 1024;           // 200 MB per sound
 const MAX_JSON = 20 * 1024 * 1024;            // 20 MB per edit message
+const MAX_SESSION_BLOBS = 4 * 1024 * 1024 * 1024;   // 4 GB of sounds per session
+const MAX_SESSIONS = 500;
+const MAX_SECTIONS = 20000;
+const MAX_BAD_TRIES = 20;                     // wrong passwords per session before it makes everyone wait
+const BAD_TRY_WAIT_MS = 10 * 60 * 1000;
 const MAX_CLIENTS = 8;
 const SESSION_IDLE_MS = 48 * 3600 * 1000;     // forget sessions after 2 idle days
 const CLIENT_TIMEOUT_MS = 70 * 1000;          // a client that stops polling is "gone"
@@ -76,6 +81,10 @@ function getSession(code, res) {
   s.touched = now();
   return s;
 }
+function samePassword(a, b) {
+  const h = (x) => crypto.createHash("sha256").update(String(x || "")).digest();
+  return crypto.timingSafeEqual(h(a), h(b));
+}
 function validHash(h) { return /^[a-f0-9]{16,64}$/.test(h); }
 
 const server = http.createServer(async (req, res) => {
@@ -88,9 +97,10 @@ const server = http.createServer(async (req, res) => {
     // ---- create a session
     if (req.method === "POST" && parts[1] === "session" && parts.length === 2) {
       const body = await readJson(req);
+      if (sessions.size >= MAX_SESSIONS) return send(res, 503, { error: "The server is full. Try again later." });
       const code = newCode();
       sessions.set(code, { code, password: String(body.password || ""), created: now(), touched: now(), seq: 0,
-                           sections: new Map(), log: [], clients: new Map(), waiters: new Set(), chat: [] });
+                           sections: new Map(), log: [], clients: new Map(), waiters: new Set(), chat: [], bad: 0, badAt: 0, blobBytes: 0 });
       return send(res, 200, { code });
     }
     if (parts[1] !== "s" || !parts[2]) return send(res, 404, { error: "not found" });
@@ -100,7 +110,11 @@ const server = http.createServer(async (req, res) => {
     // ---- join: get an id, a colour and the full current project
     if (req.method === "POST" && action === "join") {
       const body = await readJson(req);
-      if (s.password && body.password !== s.password) return send(res, 403, { error: "Wrong session password." });
+      if (s.password) {
+        if (now() - s.badAt > BAD_TRY_WAIT_MS) s.bad = 0;
+        if (s.bad >= MAX_BAD_TRIES) return send(res, 429, { error: "Too many wrong passwords. Wait a few minutes and try again." });
+        if (!samePassword(body.password, s.password)) { s.bad++; s.badAt = now(); return send(res, 403, { error: "Wrong session password." }); }
+      }
       pruneClients(s);
       let c = body.clientId && s.clients.get(body.clientId);
       if (!c) {
@@ -124,7 +138,7 @@ const server = http.createServer(async (req, res) => {
       if (body.presence) { c.activity = String(body.presence.activity || "").slice(0, 80); c.view = String(body.presence.view || "").slice(0, 40); }
       const seqs = [];
       for (const op of Array.isArray(body.ops) ? body.ops : []) {
-        if (typeof op.id !== "string" || op.id.length > 64) { seqs.push(0); continue; }
+        if (typeof op.id !== "string" || op.id.length > 64 || (!s.sections.has(op.id) && s.sections.size >= MAX_SECTIONS)) { seqs.push(0); continue; }
         const seq = ++s.seq;
         seqs.push(seq);
         if (op.data === null || op.data === undefined) s.sections.delete(op.id);
@@ -175,12 +189,16 @@ const server = http.createServer(async (req, res) => {
     if (action === "blob" && parts[4]) {
       const h = parts[4].toLowerCase();
       if (!validHash(h)) return send(res, 400, { error: "bad hash" });
+      if (s.password && !s.clients.has(url.searchParams.get("client") || "")) return send(res, 401, { error: "not joined" });   // sounds are behind the password too
       const file = path.join(BLOB_DIR, s.code + "-" + h);
       if (req.method === "PUT" || req.method === "POST") {
         const data = await readBody(req, MAX_BLOB);
         const check = crypto.createHash("sha256").update(data).digest("hex").slice(0, h.length);
         if (check !== h) return send(res, 400, { error: "hash mismatch" });
-        fs.writeFileSync(file, data);
+        const isNew = !fs.existsSync(file);
+        if (isNew && s.blobBytes + data.length > MAX_SESSION_BLOBS) return send(res, 413, { error: "This session has too many sounds." });
+        await fs.promises.writeFile(file, data);      // never stalls everyone else's edits
+        if (isNew) s.blobBytes += data.length;
         return send(res, 200, { ok: true, size: data.length });
       }
       if (!fs.existsSync(file)) return send(res, 404, { error: "no such sound" });

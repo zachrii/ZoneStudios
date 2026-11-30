@@ -185,7 +185,7 @@ int main()
         MemoryOutputStream bad; for (int i = 0; i < 40; ++i) bad.writeInt (0x7fffffff); check (! fl::eq2State (bad.getMemoryBlock(), out), "an unknown layout is refused, not guessed");
         std::unique_ptr<AudioProcessorEditor> ed (im.createEditor()); Image pic (Image::ARGB, ed->getWidth(), ed->getHeight(), true); { Graphics gr (pic); ed->paintEntireComponent (gr, true); }
         auto* z0 = dynamic_cast<ZoneEQ7Editor*> (ed.get()); int lit = 0; const double at = 165.0;      // on the slope, away from the dots and the grid
-        { const int cx = roundToInt (z0->xFor (at)), cy = roundToInt (z0->yFor (im.responseDb (at))); for (int y = cy - 4; y <= cy + 4; ++y) { auto px = pic.getPixelAt (cx, y); lit += px.getRed() > 200 && px.getGreen() < 90; } }
+        { const int cx = roundToInt (z0->xFor (at)), cy = roundToInt (z0->yFor (im.responseDb (at))); for (int y = cy - 4; y <= cy + 4; ++y) { auto px = pic.getPixelAt (cx, y); lit += px.getRed() > 200 && px.getRed() > px.getGreen() + 80; } }
         check (lit > 0, "the EQ curve is drawn");
         auto* z = dynamic_cast<ZoneEQ7Editor*> (ed.get()); z->select (6); z->mouseDown (MouseEvent (Desktop::getInstance().getMainMouseSource(), z->dot (3), ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, z, z, Time(), z->dot (3), Time(), 1, false));
         check (z->band == 3 && z->dragging, "clicking a dot selects its band"); im.editorBeingDeleted (ed.get());

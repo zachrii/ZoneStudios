@@ -1,6 +1,6 @@
 # CLAUDE.md: Zone Studios
 
-Zone Studios is the owner's own DAW for macOS and Windows: FL Studio-style workflow, beginner-friendly, with live online collaboration, FL Studio project import, and its own "Anaconda" look. It's built with JUCE 8.0.4 and C++17. The owner (GitHub: zachrii) is a music producer, not a programmer.
+Zone Studios is the owner's own DAW for macOS and Windows: FL Studio-style workflow, beginner-friendly, with live online collaboration, FL Studio project import, and its own "Coil" look. It's built with JUCE 8.0.4 and C++17. The owner (GitHub: zachrii) is a music producer, not a programmer.
 
 **Read `ZONE_STUDIOS_HANDOFF.md` first** for the full history, current status and the prioritised task list. `FEATURES.md` is the honest per-feature status table.
 
@@ -25,10 +25,11 @@ Zone Studios is the owner's own DAW for macOS and Windows: FL Studio-style workf
 8. **Both platforms.** Cmd on Mac = Ctrl on Windows. Keep MSVC happy: no `SafePointer<T>(this)` inside nested lambdas; capture a `SafePointer` variable made outside.
 
 ## Look and UI conventions
-- There are two looks on one token system (`Source/Theme.h`):
-  - **Anaconda** is the default and the owner's choice: snake textures, red logo, serpent eye top right, red caps menus. Don't tone it down without asking.
+- There are three looks on one token system (`Source/Theme.h`, `tok::Look`):
+  - **Coil** is the default since 3.2 (the owner asked for a design that doesn't look like FL Studio): petrol and coral, scale-shaped steps, leaf clips, snake notes, fang fader caps, window buttons down the left, transport at the bottom (`MainComponent::layoutCoil`). Don't tone it down without asking.
+  - **Anaconda** is the red snake look from before: snake textures, red logo, serpent eye top right, red caps menus.
   - **Studio** is clean charcoal.
-- **Always use `tok::` / `col::` colours and `tok::font`**, never hard-coded colours, so new UI follows both looks and the 5 accent colours. Keep `ui_tokens_test` (contrast) passing.
+- **Always use `tok::` / `col::` colours and `tok::font`**, never hard-coded colours, so new UI follows every look and the 5 accent colours. Keep `ui_tokens_test` (contrast) passing.
 - **High-DPI:** never cache UI as a 1× bitmap and stretch it.
   - Render caches at `g.getInternalContext().getPhysicalPixelScaleFactor()` (see `art::BackdropCache`, `PlaylistView::patternThumb`).
   - Textures use `art::tiledFill`; icons are vectors (`art::drawIcon`).
@@ -62,7 +63,8 @@ Zone Studios is the owner's own DAW for macOS and Windows: FL Studio-style workf
   - **First infrastructure task: a CMake/ctest target so they run on macOS and in CI.**
   - FL test data: the owner's `.flp` files in `~/Downloads/ZoneTune/`.
 - **Website:** `node website/tools/build.mjs && node website/tools/check.mjs`. Download links and release notes live in `website/src/site.json`; update them for every release. The owner wants the site on its own domain, not a claude.ai link.
-- **Version** lives in two places: `CMakeLists.txt` (`VERSION`) and `installer/ZoneStudios.iss` (`AppVersion`).
+- **Version** lives in `CMakeLists.txt` (`VERSION`, twice) and `installer/ZoneStudios.iss` (`AppVersion`). The About box reads it from the build.
+- **Every release tells every user.** The app asks GitHub for the latest Release when it starts (`Source/Updates.h`) and shows a card when it's newer. So each new version must: raise the version, put plain bullet points in `RELEASE_NOTES.md` (they become the Release text and the card's text), and be published by pushing the `v*` tag. Drafts and pre-releases are ignored.
 - **Commit and push only after tests pass.** Never commit secrets.
 
 ## Where things are

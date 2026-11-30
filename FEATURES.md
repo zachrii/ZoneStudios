@@ -1,6 +1,6 @@
 # Zone Studios: feature audit
 
-Status as of 29 Nov 2026 (v3.1). This file tracks the big feature backlog and says honestly what works today.
+Status as of 30 Nov 2026 (v3.2). This file tracks the big feature backlog and says honestly what works today.
 
 **Legend**
 - ✅ **Done**: implemented and covered by an automated test (see `tests/`), unless noted.
@@ -26,7 +26,9 @@ Rule we follow: no button in the app does nothing. If a feature isn't built, it 
 | **Playlist** | ✅ | Clips, markers, loop region, slicing, smooth zoom to the mouse | app_test, perf_test |
 | **Recording** | ✅ | Loop recording into takes, punch in/out, comping (Takes menu, slicing cuts every take), latency compensation | takes_test, app_test |
 | **Mixer and routing** | ✅ | 32 inserts × 10 slots, sends, sidechain, plugin delay compensation, presets | e2e |
-| **Effects** | ✅ | 30 built in. New this release: Strike, Zone Gate, De-Esser, Bit Crush, Warm Tape, Zone Vocoder | fx2_test |
+| **Look** | ✅ | Three looks: Coil (default), Anaconda, Studio; 5 accent colours each; same shortcuts in all. Contrast checked | ui_tokens_test, hidpi_test |
+| **New-version notice** | ✅ | Checks GitHub for the newest Release at start (can be turned off in Help), shows a card, opens the download page. Nothing installs by itself. The live check was not run against a real newer release before 3.2 | ui_tokens_test |
+| **Effects** | ✅ | 31 built in. New in 3.2: Zone EQ 7, Zone Comp 2, Zone Delay 2, Zone Stereo, Zone Max, Zone Flange. Before that: Strike, Zone Gate, De-Esser, Bit Crush, Warm Tape, Zone Vocoder | fx2_test |
 | **Synths** | ✅ | Classic shapes plus FM and wavetable engines, 23 presets | synth_test |
 | **Automation** | ✅ | Clips, controller lanes, MIDI learn | lanes_test |
 | **Shortcuts and command search** | ✅ | Cmd/Ctrl+/ searches every menu item and effect. Every shortcut can be changed; conflicts handled; saved per user; Cmd on Mac = Ctrl on Windows | app_test |

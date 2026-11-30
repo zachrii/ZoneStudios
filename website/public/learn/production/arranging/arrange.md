@@ -11,20 +11,20 @@ Place patterns, add markers, loop a section and duplicate.
 0:28 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from the practice project "05 Arranging - Practice.zsp".
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "From loop to song", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "From loop to song", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 8 s | Place the Intro pattern, then the Verse twice. | Patterns on tracks - box 385, 147, 1205, 58 on app-playlist.png | Patterns on tracks | Pick a pattern and click on a track to place it. Build the song from left to right. |
-| 2 | 0:11 | 9 s | Add Intro, Verse and Hook markers; shift-drag a loop over the hook. | Markers + loop - box 385, 125, 1205, 20 on app-playlist.png | Markers + loop | Markers name your sections. Shift-drag the ruler to loop just the hook while you work on it. |
-| 3 | 0:20 | 8 s | Switch tools with the keys, slice one clip. | P  E  C  T  D - box 238, 98, 150, 26 on app-playlist.png | P  E  C  T  D | Five tools: draw, select, slice, mute and delete. Command scroll zooms smoothly towards your mouse. |
+| 1 | 0:03 | 8 s | Place the Intro pattern, then the Verse twice. | Patterns on tracks - box 457, 97, 1128, 57 on app-playlist.png | Patterns on tracks | Pick a pattern and click on a track to place it. Build the song from left to right. |
+| 2 | 0:11 | 9 s | Add Intro, Verse and Hook markers; shift-drag a loop over the hook. | Markers + loop - box 457, 74, 1128, 22 on app-playlist.png | Markers + loop | Markers name your sections. Shift-drag the ruler to loop just the hook while you work on it. |
+| 3 | 0:20 | 8 s | Switch tools with the keys, slice one clip. | P  E  C  T  D - box 308, 46, 152, 26 on app-playlist.png | P  E  C  T  D | Five tools: draw, select, slice, mute and delete. Command scroll zooms smoothly towards your mouse. |
 
 ## Full narration
 Pick a pattern and click on a track to place it. Build the song from left to right. Markers name your sections. Shift-drag the ruler to loop just the hook while you work on it. Five tools: draw, select, slice, mute and delete. Command scroll zooms smoothly towards your mouse.
@@ -43,7 +43,7 @@ Pick a pattern and click on a track to place it. Build the song from left to rig
 - Zoom: Cmd+wheel (Ctrl+wheel on Windows)
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 arrange.vtt and arrange.srt in this folder (generated from the narration and scene timing).

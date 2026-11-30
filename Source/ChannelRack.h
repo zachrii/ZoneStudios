@@ -260,6 +260,12 @@ public:
                 g.saveState(); Path np; np.addRoundedRectangle (nm, 4); g.reduceClipRegion (np); art::tiledFill (g, 2, 0.3f); g.fillRect (nm); g.restoreState();
                 g.setColour (c == armed ? col::accent : Colours::black.withAlpha (0.7f)); g.drawRoundedRectangle (nm, 4, c == armed ? 1.6f : 1.0f);
             }
+            else if (tok::coil)
+            {
+                auto shape = coil::leaf (nm, 10.0f);
+                ColourGradient ng (ch.colour.withAlpha (c == armed ? 0.55f : 0.28f), nm.getX(), 0, tok::surface2, nm.getRight(), 0, false); g.setColour (tok::surface2); g.fillPath (shape); g.setGradientFill (ng); g.fillPath (shape);
+                g.setColour (c == armed ? col::accent : tok::border); g.strokePath (shape, PathStrokeType (c == armed ? 1.6f : 1.0f));
+            }
             else
             {
                 g.setColour (c == armed ? tok::surface4 : tok::surface3); g.fillRoundedRectangle (nm, tok::radiusSm);
@@ -286,13 +292,17 @@ public:
                 int lo = 127, hi = 0; for (auto& n : *notes) { lo = jmin (lo, n.pitch); hi = jmax (hi, n.pitch); }
                 const float range = (float) jmax (8, hi - lo + 1);
                 g.setColour (ch.colour.brighter (0.3f));
+                bool hintFits = true;
                 for (auto& n : *notes)
                 {
                     const double s = n.start - firstStep;
                     if (s < 0 || s >= visibleSteps()) continue;
-                    g.fillRect (pr.getX() + (float) (s * stepW()), pr.getBottom() - 3 - (n.pitch - lo + 0.5f) / range * (pr.getHeight() - 6), jmax (2.0f, (float) (n.length * stepW()) - 1), 3.0f);
+                    const float nx = pr.getX() + (float) (s * stepW()), nw = jmin (pr.getRight() - nx, jmax (2.0f, (float) (n.length * stepW()) - 1));
+                    if (nw <= 0) continue;
+                    if (nx + nw > pr.getRight() - 170.0f) hintFits = false;
+                    g.fillRect (nx, pr.getBottom() - 3 - (n.pitch - lo + 0.5f) / range * (pr.getHeight() - 6), nw, 3.0f);
                 }
-                g.setColour (col::dim); g.setFont (zfont (10.0f)); g.drawText ("piano roll - double-click to edit", pr.reduced (6, 2).toNearestInt(), Justification::topRight);
+                if (hintFits) { g.setColour (col::dim); g.setFont (zfont (10.0f)); g.drawText ("piano roll - double-click to edit", pr.reduced (6, 2).toNearestInt(), Justification::topRight); }
             }
             else
                 for (int s = 0; s < visibleSteps() && firstStep + s < steps; ++s)
@@ -303,6 +313,21 @@ public:
                     const bool altBeat = (abs / 4) % 2 == 1;
                     Colour base = on ? ch.colour : (altBeat ? tok::surface4 : tok::surface3);
                     if (abs == playStep) base = on ? base.brighter (0.6f) : base.brighter (0.25f);
+                    if (tok::coil)
+                    {
+                        // each step is a scale; a hit lights it and its height inside shows the velocity
+                        auto sc = coil::scale (r.expanded (0.5f, 1.0f)); float vel = 0; if (on) { vel = 0.8f; for (auto& n : *notes) if ((int) std::floor (n.start + 1e-9) == abs) vel = n.velocity; }
+                        g.setColour (altBeat ? tok::surface4 : tok::surface3); if (abs == playStep) g.setColour (tok::borderStrong); g.fillPath (sc);
+                        if (on)
+                        {
+                            Graphics::ScopedSaveState ss (g); g.reduceClipRegion (sc);
+                            ColourGradient lg ((abs == playStep ? base.brighter (0.5f) : ch.colour).brighter (0.3f), 0, r.getY(), ch.colour.darker (0.25f), 0, r.getBottom(), false); g.setGradientFill (lg);
+                            g.fillRect (r.expanded (1).withTop (r.getBottom() + 1 - (r.getHeight() + 2) * jlimit (0.25f, 1.0f, 0.15f + vel * 0.85f)));
+                            g.setColour (Colours::white.withAlpha (0.28f)); g.drawLine (r.getCentreX(), r.getY() + 3, r.getCentreX(), r.getBottom() - 5, 1.0f);
+                        }
+                        g.setColour (on ? ch.colour.brighter (0.5f).withAlpha (0.8f) : tok::border); g.strokePath (sc, PathStrokeType (1.0f));
+                        continue;
+                    }
                     ColourGradient sg (base.brighter (on ? 0.25f : 0.08f), r.getX(), r.getY(), base.darker (on ? 0.35f : 0.2f), r.getX(), r.getBottom(), false);
                     g.setGradientFill (sg); g.fillRoundedRectangle (r, 3);
                     if (on)
@@ -348,6 +373,7 @@ public:
         // page indicator (next to the step scrollbar)
         if (pat.lengthSteps > visibleSteps())
         {
+            if (! graphB.getToggleState()) { g.setColour (tok::surface1); g.fillRect (0, getHeight() - 16, stepX0() - 4, 16); }      // never over the last row's name
             g.setColour (col::dim); g.setFont (zfont (10.5f));
             g.drawText ("steps " + String (firstStep + 1) + "-" + String (jmin (pat.lengthSteps, firstStep + visibleSteps())) + " of " + String (pat.lengthSteps),
                         6, getHeight() - 14, stepX0() - 12, 12, Justification::centredRight);
@@ -513,6 +539,11 @@ private:
     {
         const float a0 = MathConstants<float>::pi * 1.25f, a1 = MathConstants<float>::pi * 2.75f;
         const float ang = a0 + jlimit (0.0f, 1.0f, v) * (a1 - a0), cx = r.getCentreX(), cy = r.getCentreY(), rad = r.getWidth() * 0.5f - 1;
+        if (tok::coil)
+        {
+            Path bed; bed.addCentredArc (cx, cy, rad - 1, rad - 1, 0, a0, a1, true); g.setColour (tok::surface4); g.strokePath (bed, PathStrokeType (1.8f, PathStrokeType::curved, PathStrokeType::rounded));
+            coil::ring (g, cx, cy, rad - 1, bipolar ? (a0 + a1) * 0.5f : a0, ang, 4.0f, bipolar ? tok::bone : col::accent); return;
+        }
         ColourGradient body (tok::border, cx, r.getY(), tok::surface1, cx, r.getBottom(), false);
         g.setGradientFill (body); g.fillEllipse (r.reduced (3));
         Path track; track.addCentredArc (cx, cy, rad, rad, 0, a0, a1, true);

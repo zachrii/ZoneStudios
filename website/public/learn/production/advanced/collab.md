@@ -9,18 +9,18 @@ Live Session: host, join and edit together.
 0:11 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Make music together online", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Make music together online", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 8 s | Host a session and join from a second computer. | Live Session - box 1150, 52, 34, 34 on app-playlist.png | Live Session | Live session lets two people work on the same project at the same time, from anywhere. |
+| 1 | 0:03 | 8 s | Host a session and join from a second computer. | Live Session - box 8, 598, 42, 46 on app-playlist.png | Live Session | Live session lets two people work on the same project at the same time, from anywhere. |
 
 ## Full narration
 Live session lets two people work on the same project at the same time, from anywhere.
@@ -32,7 +32,7 @@ Live session lets two people work on the same project at the same time, from any
 
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 collab.vtt and collab.srt in this folder (generated from the narration and scene timing).

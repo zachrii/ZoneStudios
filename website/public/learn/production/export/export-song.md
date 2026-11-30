@@ -9,18 +9,18 @@ The export dialog, formats and stems.
 0:12 Outro
 
 ## Recording setup
-- Zone Studios 3.1, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from a new project from the Trap template.
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.
 
 ## Intro (3 s)
-Standard Zone Studios intro (see production/README.md): the anaconda coils into the logo, title card "Export your song and stems", course name below.
+Standard Zone Studios intro (see production/README.md): the serpent coils into the logo, title card "Export your song and stems", course name below.
 
 ## Storyboard and script
 | # | Time | Duration | Screen (what to record) | Highlight (control) | On-screen label | Voiceover |
 |---|------|----------|-------------------------|---------------------|-----------------|-----------|
-| 1 | 0:03 | 9 s | Press Cmd+E and export WAV + stems. | Cmd+E - box 300, 10, 40, 25 on app-playlist.png | Cmd+E | Command E exports your song. Tick stems and you also get one file per mixer track, ready for a mix engineer. |
+| 1 | 0:03 | 9 s | Press Cmd+E and export WAV + stems. | Cmd+E - box 234, 10, 28, 22 on app-playlist.png | Cmd+E | Command E exports your song. Tick stems and you also get one file per mixer track, ready for a mix engineer. |
 
 ## Full narration
 Command E exports your song. Tick stems and you also get one file per mixer track, ready for a mix engineer.
@@ -37,7 +37,7 @@ Command E exports your song. Tick stems and you also get one file per mixer trac
 - Audio Logger: Cmd+L (Ctrl+L on Windows)
 
 ## Outro (3 s)
-Standard outro: the anaconda uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
+Standard outro: the serpent uncoils across the frame, "Next: <next lesson title>", zonestudios learning center URL.
 
 ## Captions
 export-song.vtt and export-song.srt in this folder (generated from the narration and scene timing).

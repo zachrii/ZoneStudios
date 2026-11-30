@@ -232,6 +232,7 @@ public:
         lowcut= addFloat ("lowcut", "Wet Low Cut", 20, 1000, 200, 200, "Hz");
         mix   = addFloat ("mix", "Mix", 0, 1, 0.25f);
     }
+    AudioParameterFloat *size, *damp, *width, *pre, *lowcut, *mix;
 private:
     void prepareFX() override
     {
@@ -255,8 +256,8 @@ private:
             w = (w + 1) % len;
         }
         verb.processStereo (wet.getWritePointer (0), wet.getWritePointer (1), n);
-        auto c = dsp::IIR::Coefficients<float>::makeHighPass (sampleRate, *lowcut);
-        hpL.coefficients = c; hpR.coefficients = c;
+        const auto c = dsp::IIR::ArrayCoefficients<float>::makeHighPass (sampleRate, *lowcut);      // no memory is allocated here
+        *hpL.coefficients = c; *hpR.coefficients = c;
         const float m = *mix;
         for (int i = 0; i < n; ++i)
         {
@@ -264,7 +265,6 @@ private:
             b.setSample (1, i, b.getSample (1, i) * (1 - m * 0.5f) + hpR.processSample (wet.getSample (1, i)) * m);
         }
     }
-    AudioParameterFloat *size, *damp, *width, *pre, *lowcut, *mix;
     Reverb verb; AudioBuffer<float> preBuf, wet; int w = 0;
     dsp::IIR::Filter<float> hpL, hpR;
 };
@@ -584,6 +584,39 @@ private:
         }
     }
     AudioParameterChoice* mode; AudioParameterFloat *rate, *depth, *fb, *width, *mix;
+    ZDelayLine dl; double phase = 0;
+};
+
+// ------------------------------------------------------------------------------------------------ slow flange with separate dry, wet and crossfeed
+class ZoneFlange : public ZoneFX
+{
+public:
+    ZoneFlange() : ZoneFX ("Zone Flange", "flange", "Slow sweeping flange: dry, wet and crossfeed set apart")
+    {
+        period = addFloat ("period", "Sweep time", 0.1f, 300, 12, 20, "s");
+        sweep  = addFloat ("sweep", "Sweep", 0.1f, 12, 3.6f, 3, "ms");
+        wet    = addFloat ("wet", "Wet", -1, 1, 0.6f);
+        dry    = addFloat ("dry", "Dry", 0, 1, 0.9f);
+        cross  = addFloat ("cross", "Crossfeed", -0.5f, 0.5f, 0);
+        right  = addFloat ("right", "Right side", 0, 1, 1);
+    }
+    AudioParameterFloat *period, *sweep, *wet, *dry, *cross, *right;
+private:
+    void prepareFX() override { dl.prepare ((int) (sampleRate * 0.014)); phase = 0; }
+    void processFX (AudioBuffer<float>& b, int n) override
+    {
+        const double inc = 1.0 / (period->get() * sampleRate), range = sweep->get() * 0.001 * sampleRate;
+        const float wg = *wet, dg = *dry, c = *cross, rg = wg * right->get();
+        for (int i = 0; i < n; ++i)
+        {
+            const float l = b.getSample (0, i), r = b.getSample (1, i);
+            dl.push (l, r);
+            const double lfo = 0.5 * std::cos (MathConstants<double>::twoPi * phase);
+            if ((phase += inc) >= 1) phase -= 1;
+            const float ol = dg * l + wg * dl.read (0, range * (0.5 - lfo)), orr = dg * r + rg * dl.read (1, range * (0.5 + lfo));
+            b.setSample (0, i, ol + c * orr); b.setSample (1, i, orr + c * ol);
+        }
+    }
     ZDelayLine dl; double phase = 0;
 };
 
@@ -928,8 +961,8 @@ private:
         AudioBuffer<float> view (wet.getArrayOfWritePointers(), 2, n);
         dsp::AudioBlock<float> blk (view);
         conv.process (dsp::ProcessContextReplacing<float> (blk));
-        auto c2 = dsp::IIR::Coefficients<float>::makeHighPass (sampleRate, lowcut->get());
-        hp[0].coefficients = c2; hp[1].coefficients = c2;
+        const auto c2 = dsp::IIR::ArrayCoefficients<float>::makeHighPass (sampleRate, lowcut->get());
+        *hp[0].coefficients = c2; *hp[1].coefficients = c2;
         const float m = mix->get();
         for (int c = 0; c < 2; ++c)
             for (int i = 0; i < n; ++i) b.setSample (c, i, b.getSample (c, i) * (1 - m * 0.5f) + hp[c].processSample (view.getSample (c, i)) * m);
@@ -993,7 +1026,7 @@ inline const std::vector<FXInfo>& zoneFXList()
         { "verb", "Zone Verb", "Reverb" }, { "delay", "Zone Delay", "Tempo-synced delay" },
         { "limiter", "Zone Limiter", "Loudness / safety limiter" }, { "venom", "Venom", "Distortion" },
         { "fangsplit", "Fang Split", "Transient / sustain splitter" }, { "coiltime", "Coil Time", "Gate, pump, stutter, tape stop" },
-        { "chorus", "Zone Chorus", "Chorus / flanger / vibrato" }, { "phaser", "Zone Phaser", "Phaser" }, { "spreader", "Spreader", "Stereo width" },
+        { "chorus", "Zone Chorus", "Chorus / flanger / vibrato" }, { "flange", "Zone Flange", "Slow flange, dry / wet / cross" }, { "phaser", "Zone Phaser", "Phaser" }, { "spreader", "Spreader", "Stereo width" },
         { "multicomp", "Zone Multiband", "3-band compressor" }, { "softclip", "Soft Clipper", "Smooth peak clipper" },
         { "filter", "Zone Filter", "Resonant filter + tempo LFO" }, { "autopan", "Auto Pan", "Auto-pan / tremolo" },
         { "pitchshift", "Pitch Shifter", "Shift pitch, keep timing" }, { "convolver", "Zone Convolver", "Impulse-response reverb" },
@@ -1018,6 +1051,7 @@ inline std::unique_ptr<ZoneFX> createZoneFX (const String& id)
     if (id == "fangsplit") return std::make_unique<FangSplit>();
     if (id == "coiltime") return std::make_unique<CoilTime>();
     if (id == "chorus") return std::make_unique<ZoneChorus>();
+    if (id == "flange") return std::make_unique<ZoneFlange>();
     if (id == "phaser") return std::make_unique<ZonePhaser>();
     if (id == "spreader") return std::make_unique<Spreader>();
     if (id == "multicomp") return std::make_unique<MultiComp>();

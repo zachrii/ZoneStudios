@@ -207,6 +207,13 @@ public:
                 g.setColour (Colours::black.withAlpha (0.6f)); g.drawRoundedRectangle (rf, 4, 1);
                 g.setColour (c.brighter (0.4f)); g.fillRect (rf.getX() + 1, rf.getY() + 3, 3.0f, rf.getHeight() - 6);
             }
+            else if (tok::coil)
+            {
+                auto shape = coil::leaf (rf, 14.0f); g.setColour (t == hoverHeader ? tok::surface3 : tok::surface2); g.fillPath (shape);
+                Graphics::ScopedSaveState ss (g); g.reduceClipRegion (shape);
+                ColourGradient cg (c.withAlpha (0.45f), rf.getX(), 0, c.withAlpha (0.0f), rf.getX() + rf.getWidth() * 0.55f, 0, false); g.setGradientFill (cg); g.fillRect (rf);
+                g.setColour (c); for (float y = rf.getY() - 4; y < rf.getBottom(); y += 8) g.fillPath (coil::scale ({ rf.getX() - 1, y, 7, 10 }));
+            }
             else
             {
                 g.setColour (t == hoverHeader ? tok::surface3 : tok::surface2); g.fillRoundedRectangle (rf, tok::radiusSm);
@@ -215,7 +222,7 @@ public:
             }
             // name
             g.setColour (tr.mute ? col::dim : col::text);
-            fastText (g, tr.name, row.reduced (10, 0).withTrimmedRight (30), std::round (jmin (14.0f, rf.getHeight() * 0.36f) * 2) / 2, true, Justification::topLeft);
+            fastText (g, tr.name, (tok::coil ? row.withTrimmedLeft (4).translated (0, 2) : row).reduced (10, 0).withTrimmedRight (30), std::round (jmin (14.0f, rf.getHeight() * 0.36f) * 2) / 2, true, Justification::topLeft);
             // mute LED + rec dot
             const auto led = Rectangle<float> (rf.getRight() - 16, rf.getBottom() - 16, 10, 10);
             const bool silent = ! st.project.trackPlays (t);
@@ -240,13 +247,24 @@ public:
         const float alpha = c.muted ? 0.35f : 1.0f;
         auto body = r;
         auto head = body.removeFromTop (jmin (15.0f, r.getHeight() * 0.35f));
-        g.setColour (base.withMultipliedBrightness (0.22f).withAlpha (0.9f * alpha)); g.fillRect (r);
-        ColourGradient hg (base.withAlpha (alpha), 0, head.getY(), base.darker (0.5f).withAlpha (alpha), 0, head.getBottom(), false);
-        g.setGradientFill (hg); g.fillRect (head);
+        if (tok::coil)
+        {
+            // one soft body lit from the left by its colour, with a tab for the name, instead of a header strip
+            auto shape = coil::leaf (r.reduced (0.5f), 9.0f); g.setColour (tok::surface1.withAlpha (0.94f * alpha)); g.fillPath (shape);
+            ColourGradient bg (base.withAlpha (0.46f * alpha), r.getX(), r.getY(), base.withAlpha (0.16f * alpha), r.getRight(), r.getBottom(), false); g.setGradientFill (bg); g.fillPath (shape);
+            auto tabR = head.withWidth (jmin (head.getWidth(), head.getHeight() + 14 + GlyphArrangement::getStringWidth (tok::font (11.0f, true), clipName (c)))).reduced (0.5f); g.setColour (base.withAlpha (alpha)); g.fillPath (coil::leaf (tabR, 9.0f));
+            g.setColour (base.brighter (0.3f).withAlpha ((isSel ? 1.0f : 0.75f) * alpha)); g.strokePath (shape, PathStrokeType (isSel ? 2.0f : 1.0f));
+        }
+        else
+        {
+            g.setColour (base.withMultipliedBrightness (0.22f).withAlpha (0.9f * alpha)); g.fillRect (r);
+            ColourGradient hg (base.withAlpha (alpha), 0, head.getY(), base.darker (0.5f).withAlpha (alpha), 0, head.getBottom(), false);
+            g.setGradientFill (hg); g.fillRect (head);
+        }
         // header icon + name
         g.setColour (Colours::black.withAlpha (0.8f * alpha));
         art::drawIcon (g, c.kind == Clip::AudioClip ? art::Wave : (c.kind == Clip::AutomationClip ? art::Automation : art::ChannelRack), head.withWidth (head.getHeight()), Colours::black.withAlpha (0.8f));
-        g.setColour (Colours::white.withAlpha (0.92f * alpha));
+        g.setColour ((tok::coil && tok::luminance (base) > 0.28 ? tok::surface0 : Colours::white).withAlpha (0.92f * alpha));
         fastText (g, clipName (c), head.withTrimmedLeft (head.getHeight() + 1).toNearestInt(), std::round (jmin (11.5f, head.getHeight() * 0.85f) * 2) / 2, true);
         // content
         const Colour ink = base.brighter (0.5f).withAlpha (alpha);
