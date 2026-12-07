@@ -1,6 +1,6 @@
 # Zone Studios: feature audit
 
-Status as of 30 Nov 2026 (v3.2). This file tracks the big feature backlog and says honestly what works today.
+Status as of 7 Dec 2026 (v3.3). This file tracks the big feature backlog and says honestly what works today.
 
 **Legend**
 - ✅ **Done**: implemented and covered by an automated test (see `tests/`), unless noted.
@@ -11,9 +11,9 @@ Status as of 30 Nov 2026 (v3.2). This file tracks the big feature backlog and sa
 Rule we follow: no button in the app does nothing. If a feature isn't built, it isn't shown.
 
 **How it's tested:**
-- 28 programs in `tests/`: 25 run by `tests/runall.sh`, plus `perf_test` and `portable` (run by hand) and `shots` (website screenshots). See `tests/README.md`.
+- 30 programs in `tests/`: 27 run by `tests/runall.sh`, plus `perf_test` and `portable` (run by hand) and `shots` (website screenshots). See `tests/README.md`.
 - They measure real audio (frequency, level, harmonics, spectra), drive the real UI with simulated clicks and drags, and build the whole app headless.
-- The engine-heavy tests also run under AddressSanitizer + UBSan.
+- The engine-heavy tests also ran under AddressSanitizer + UBSan on the old Linux harness. AddressSanitizer does not start on macOS 27, so 3.3 was checked with the clang static analyzer instead.
 - CI builds Mac and Windows on every push.
 
 | Area | Status | What's in it | Test |
@@ -27,7 +27,9 @@ Rule we follow: no button in the app does nothing. If a feature isn't built, it 
 | **Recording** | ✅ | Loop recording into takes, punch in/out, comping (Takes menu, slicing cuts every take), latency compensation | takes_test, app_test |
 | **Mixer and routing** | ✅ | 32 inserts × 10 slots, sends, sidechain, plugin delay compensation, presets | e2e |
 | **Look** | ✅ | Three looks: Coil (default), Anaconda, Studio; 5 accent colours each; same shortcuts in all. Contrast checked | ui_tokens_test, hidpi_test |
-| **New-version notice** | ✅ | Checks GitHub for the newest Release at start (can be turned off in Help), shows a card, opens the download page. Nothing installs by itself. The live check was not run against a real newer release before 3.2 | ui_tokens_test |
+| **Voice Cloner** | 🟡 | Tools → Voice Cloner. One-time setup downloads a private Python with Applio (voice training and conversion) and Demucs (splits vocals from beats), about 3.5 GB. Add a voice from songs or a cappella files (any format the app opens); it trains on the computer (Quick 20 rounds / Best 100 rounds; on an M2 Max with 15 min of vocals one round takes about 2 min). Convert any song: the vocal is split out, re-sung in the voice with an optional key shift, and the new vocal plus the untouched beat land on new tracks. A permission tick box is required to train, and converted vocals are named "(AI voice)". Checked on this M2 Max: the full setup from nothing (5 minutes on a fast connection, 3.5 GB); a Quick voice from 16 minutes of the owner's own takes (36 minutes); converting a 60-second song (about 70 seconds, beat returned at its own rate and length, new vocal level-matched and kept under full scale). On a test vocal 94% of sung moments stayed within a semitone of the original melody. How close the voice sounds is judged by ear; Best (100 rounds) was not run to the end here. Not checked: Windows (needs an NVIDIA card to be fast), Intel Macs | voice_test, voice_engine_test.py |
+| **Sound quality** | ✅ | Clips, sampler voices and offline pitch/resample use a 24-point windowed-sinc reader (flat to about 20 kHz) with anti-aliasing when pitched up. Before, a 17 kHz tone lost 4.5 dB when a 44.1 kHz sample played at 48 kHz, and a sample pitched up an octave folded its highs back at almost full level (−1.2 dB); now 0.0 dB and −34.6 dB. Unpitched clips at the project rate stay bit-exact. 16-bit exports get TPDF dither | quality_test, sampler_test |
+| **New-version notice** | ✅ | Checks GitHub for the newest Release at start (can be turned off in Help), shows a card, opens the download page. Nothing installs by itself. | ui_tokens_test |
 | **Effects** | ✅ | 31 built in. New in 3.2: Zone EQ 7, Zone Comp 2, Zone Delay 2, Zone Stereo, Zone Max, Zone Flange. Before that: Strike, Zone Gate, De-Esser, Bit Crush, Warm Tape, Zone Vocoder | fx2_test |
 | **Synths** | ✅ | Classic shapes plus FM and wavetable engines, 23 presets | synth_test |
 | **Automation** | ✅ | Clips, controller lanes, MIDI learn | lanes_test |

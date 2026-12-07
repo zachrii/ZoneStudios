@@ -1,5 +1,5 @@
-- A completely new design called Coil, with every shortcut the same
-- FL Studio projects and vocal presets sound much closer
-- Six new effects, including a 7-band EQ and a maximizer
-- Zone Studios now tells you when there is a new version
-- Safer saving, fewer crashes, notes no longer hang
+- Voice Cloner (Tools menu): train a voice from songs or vocals, then have it sing any song
+- Cleaner sound: samples and clips keep their top end and pitched samples lose their metallic edge
+- 16-bit exports are dithered, so quiet fades and reverb tails stay smooth
+- MP3 files open on Windows too
+- Bug fixes found while testing

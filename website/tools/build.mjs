@@ -26,7 +26,7 @@ const productNav = [
   ['instruments', 'Instruments', 'Synths, drum synths, sampler'], ['effects', 'Effects', '31 built-in effects'],
   ['drum-machine', 'Drum Machine', 'Steps, pads, layers'], ['808-sampler', '808 Sampler', 'Envelopes, glide, choke'],
   ['piano-roll', 'Piano Roll', 'Chords, lanes, snap to key'], ['mixer', 'Mixer', '32 inserts, sends, sidechain'],
-  ['playlist', 'Playlist', 'Arrange, record, comp'], ['features', 'All features', 'Everything in 3.2']];
+  ['playlist', 'Playlist', 'Arrange, record, comp'], ['features', 'All features', 'Everything in 3.3']];
 
 function layout ({ file, title, description, body, active = '', extraScripts = '' })
 {
@@ -161,7 +161,7 @@ const pages = {
   <a class="btn red reveal" href="download.html">Download</a>
 </div></section>` }),
 
-'features.html': () => ({ active: 'features', title: 'Features - Zone Studios', description: 'Everything in Zone Studios 3.2: drum pads, 808 sampler, piano roll lanes, loop recording and comping, 31 effects, FM and wavetable synths, command search and live collaboration.', body: `
+'features.html': () => ({ active: 'features', title: 'Features - Zone Studios', description: 'Everything in Zone Studios 3.3: voice cloner, drum pads, 808 sampler, piano roll lanes, loop recording and comping, 31 effects, FM and wavetable synths, command search and live collaboration.', body: `
 ${pageHead('Everything in Zone Studios', `Version ${esc(site.version)}. Every feature on this page is in the app today; what's still planned is listed separately.`)}
 <section class="band" style="padding-top:12px"><div class="wrap grid g3">
 ${[['Making beats', 'pads', ['Channel Rack with swing and 1-8 bar patterns', 'Per-step velocity, pan, pitch, length, probability, fine pitch, Mod X, Mod Y and shift', 'Drum Pads (F2): 16 pads, keyboard play, layers, choke groups, recording', 'Drum synths: kick, snare, clap, hats, 808, rim, perc']],
@@ -172,8 +172,9 @@ ${[['Making beats', 'pads', ['Channel Rack with swing and 1-8 bar patterns', 'Pe
    ['Mixing', 'mixer', ['32 inserts, 10 effect slots with dry/wet', '4 sends per insert, routing, sidechain', 'Plugin delay compensation', '31 built-in effects, AU and VST3 plugins']],
    ['Workflow', 'keys', ['Command search on Cmd+/ (Ctrl+/ on Windows)', 'Customizable keyboard shortcuts', 'Hint bar on every control, built-in tutorial, Zone Assistant', 'Templates, Loop Starter, channel and effect presets']],
    ['Sharing', 'collab', ['Live Session: make music together online', 'Import FL Studio projects (.flp) and presets (.fst)', 'Export WAV, FLAC, OGG, stems, MIDI, project zip', 'Audio Logger: save the last 60 seconds']],
+   ['Voice Cloner', 'record', ['Train a voice from songs or vocals, on your own computer', 'Have that voice sing any song: the vocal and the beat land on their own tracks', 'Works with WAV, MP3, AIFF, FLAC and more; key shift for far-apart voices', 'Only for your own voice or singers who gave permission; vocals are labelled AI voice']],
    ['Coming next', 'learn', ['Mastering chain and loudness meter', 'CLAP plugin support', 'ASIO on Windows', 'Code-signed installers']]]
-  .map(([h, i, l], n) => `<article class="card reveal">${icon(i)}<h3>${h}</h3>${n === 8 ? '<p style="margin-bottom:10px"><span class="pill plan">Planned</span></p>' : ''}${ticks(l)}</article>`).join('')}
+  .map(([h, i, l], n) => `<article class="card reveal">${icon(i)}<h3>${h}</h3>${n === 9 ? '<p style="margin-bottom:10px"><span class="pill plan">Planned</span></p>' : ''}${ticks(l)}</article>`).join('')}
 </div></section>` }),
 
 'instruments.html': () => ({ active: 'instruments', title: 'Instruments - Zone Studios', description: 'The Zone synth with classic, FM and wavetable engines, drum synths, the Zone Sampler, and your own AU and VST3 instruments.', body: product({

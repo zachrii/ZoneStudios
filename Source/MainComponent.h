@@ -11,6 +11,7 @@
 #include "PianoRoll.h"
 #include "Mixer.h"
 #include "Tools.h"
+#include "VoiceCloner.h"
 #include "ProjectIO.h"
 #include "Tutorial.h"
 #include "AudioEditor.h"
@@ -463,7 +464,7 @@ public:
         {
             auto& wm = workspace.wm;
             const std::pair<FloatingPanel*, const char*> reg[] = { { &browserPanel, "browser" }, { &rackPanel, "rack" }, { &pianoPanel, "piano" }, { &mixerPanel, "mixer" },
-                { &loopPanel, "loop" }, { &assistantPanel, "assistant" }, { &keysPanel, "keys" }, { &editPanel, "edit" }, { &livePanel, "live" }, { &padsPanel, "pads" }, { &samplerPanel, "sampler" } };
+                { &loopPanel, "loop" }, { &assistantPanel, "assistant" }, { &keysPanel, "keys" }, { &editPanel, "edit" }, { &livePanel, "live" }, { &padsPanel, "pads" }, { &samplerPanel, "sampler" }, { &voicePanel, "voice" } };
             for (auto& r : reg) wm.add (*r.first, r.second);
             wm.centre = &playlist;
             wm.defaultRectFor = [this] (const String& id) { return defaultRectForId (id); };
@@ -484,6 +485,8 @@ public:
         playlist.onEditAudio = [this] (int a) { editor.open (a); editPanel.showAt (defaultRect (6)); };
         rackPanel.setContent (&rack); pianoPanel.setContent (&piano); mixerPanel.setContent (&mixer);
         loopPanel.setContent (&loopStarter); assistantPanel.setContent (&assistant);
+        voicePanel.setContent (&voiceCloner);
+        voiceCloner.onConverted = [this] (const File& vocal, const File& beat) { addVoiceResult (vocal, beat); };
         assistant.addPlugin = [this] (int t, const PluginDescription& d) { const int s = st.firstEmptySlot (t); if (s >= 0) mixer.loadPlugin (t, s, d, false); };
         assistant.rollLoop = [this] (const String& g) { loopPanel.showAt (defaultRect (3)); loopStarter.rollGenre (g); };
         assistant.organizeMixer = [this] { organizeMixer(); };
@@ -817,6 +820,8 @@ public:
             m.addSeparator();
             item (55, "Remix a song (import, find BPM, split into rough stems)...");
             item (56, "Open an audio file in Zone Edit...");
+            m.addSeparator();
+            item (58, "Voice Cloner: sing any song in a voice you train...");
         }
         else if (name == "HELP")
         {
@@ -956,6 +961,7 @@ public:
             case 53: organizeMixer(); break;
             case 54: st.engine.armedTrack = 2; st.selectedMixer = 2; mixerPanel.showAt (defaultRect (2)); mixer.addZoneTuneTo (2); break;
             case 55: remixSong(); break;
+            case 58: voicePanel.showAt (defaultRectForId ("voice")); voiceCloner.refresh(); break;
             case 56:
                 chooser = std::make_unique<FileChooser> ("Open audio in Zone Edit", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
                 chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
@@ -1247,6 +1253,7 @@ private:
         if (i >= 0 && i != 4) return defaultRect (i);
         auto w = workspace.getLocalBounds();
         if (id == "browser") return { w.getX() + 10, w.getY() + 10, 260, jmax (300, w.getHeight() - 20) };
+        if (id == "voice") return { w.getRight() - jmin (640, w.getWidth() - 40) - 20, w.getY() + 30, jmin (640, w.getWidth() - 40), jmin (560, w.getHeight() - 60) };
         if (id == "sampler") return { w.getX() + 90, w.getY() + 50, jmin (920, w.getWidth() - 120), jmin (660, w.getHeight() - 80) };
         return defaultRect (4);
     }
@@ -1750,6 +1757,17 @@ private:
         });
     }
 
+    // Voice Cloner results: the new vocal and the beat go on the next free tracks, lined up at the start
+    void addVoiceResult (const File& vocal, const File& beat)
+    {
+        int t = 0; for (auto& c : st.project.clips) t = jmax (t, c.track + 1);
+        t = jmin (t, kNumPlaylistTracks - 2);
+        if (beat.existsAsFile()) importAudio (beat, t++, 0);
+        if (vocal.existsAsFile()) importAudio (vocal, t, 0);
+        st.engine.songMode = true;
+        if (st.notify) st.notify ("The new vocal" + String (beat.existsAsFile() ? " and the beat are" : " is") + " on new tracks. Files: Zone Studios/Voice Cloner. The vocal file is labelled \"AI voice\".");
+    }
+
     void saveLogger()
     {
         auto f = AudioLogger::save (st);
@@ -2159,7 +2177,8 @@ private:
     FloatingPanel browserPanel { "Browser", art::Browser }, samplerPanel { "Sampler", art::Wave };
     FloatingPanel rackPanel { "Channel Rack", art::ChannelRack }, pianoPanel { "Piano Roll", art::PianoRoll }, mixerPanel { "Mixer", art::Mixer },
                   loopPanel { "Loop Starter", art::LoopStarter }, assistantPanel { "Zone Assistant", art::Assistant }, keysPanel { "Keyboard", art::PianoRoll }, editPanel { "Zone Edit - audio editor", art::Wave },
-                  livePanel { "Live Session", art::People }, padsPanel { "Drum Pads", art::ChannelRack };
+                  livePanel { "Live Session", art::People }, padsPanel { "Drum Pads", art::ChannelRack }, voicePanel { "Voice Cloner", art::Mic };
+    VoiceCloner voiceCloner { st };
     DrumPads pads { st };
     CollabClient collab { st };
     CollabPanel collabPanel { st, collab };

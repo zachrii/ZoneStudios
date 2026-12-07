@@ -24,7 +24,7 @@ int main()
         auto& wm = mc->workspace.wm;
         check (mc->browserPanel.isDocked() && mc->browserPanel.getDock() == DockSide::Left && mc->browserPanel.isVisible() && mc->browser.isShowing() == mc->browserPanel.isShowing(), "the browser is a window docked on the left");
         check (mc->playlist.getX() > mc->browserPanel.getRight(), "the Playlist sits next to it");
-        check (wm.all().size() == 11, "11 windows are managed (" + String ((int) wm.all().size()) + ")");
+        check (wm.all().size() == 12, "12 windows are managed (" + String ((int) wm.all().size()) + ")");
         // the WINDOW menu and its commands
         check (mc->getMenuBarNames().contains ("WINDOW"), "WINDOW menu");
         int found = 0; for (auto& c : mc->allCommands()) if (c.name == "Next window" || c.name == "Production" || c.name == "Save current layout as a workspace..." || c.name.startsWith ("Mixer")) ++found;

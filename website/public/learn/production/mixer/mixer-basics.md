@@ -10,7 +10,7 @@ Faders, mute/solo, output routing, sends and organizing the mixer.
 0:20 Outro
 
 ## Recording setup
-- Zone Studios 3.2, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
+- Zone Studios 3.3, window at 1600 x 1000, theme: default, interface size 100%, smooth scrolling on.
 - Start from the practice project "06 Mixing - Practice.zsp".
 - Hide the dock / taskbar. Record at 60 fps. Cursor highlight on, keystroke overlay on (shortcuts must be visible).
 - Audio: record the app's output at 48 kHz; keep peaks under -6 dBFS so narration sits on top.

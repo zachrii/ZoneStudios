@@ -1,16 +1,23 @@
 # Zone Studios tests
 
-28 C++ programs. Each one prints `PASS` / `FAIL` lines and ends with `ALL PASS` or `N FAILED` (the exit code is the number of failures).
+30 C++ programs. Each one prints `PASS` / `FAIL` lines and ends with `ALL PASS` or `N FAILED` (the exit code is the number of failures).
 
 | Kind | Files |
 |---|---|
-| Run by `runall.sh` (25) | sampler_test e2e fltest ui_sampler ui_browser index_test pads_test lanes_test takes_test app_test fx2_test synth_test env808_test plugload_test wm_test app_wm_test ui_tokens_test plugin_state_test hidpi_test typing_test nav_test roundtrip_test fl_pitch_test vocal_test safety_test |
-| Run by hand | `perf_test` (slow, timing), `portable` (moves the practice projects to another folder and reopens them) |
+| Run by `runall.sh` (27) | sampler_test e2e fltest ui_sampler ui_browser index_test pads_test lanes_test takes_test app_test fx2_test synth_test env808_test plugload_test wm_test app_wm_test ui_tokens_test plugin_state_test hidpi_test typing_test nav_test roundtrip_test fl_pitch_test vocal_test safety_test quality_test voice_test |
+| Run by hand | `perf_test` (slow, timing), `portable` (moves the practice projects to another folder and reopens them), `voice_engine_test.py` (the Voice Cloner engine script; run it with the Voice Cloner's own Python) |
 | Not a test | `shots.cpp`: renders the app screenshots used on the website into `website/src/assets/img` |
 
 `e2e` and the collab parts of `app_test` expect the live-session server running on port 8790; `runall.sh` starts it from `server/`.
 
-## How they are built today (Linux harness)
+## Building them on a Mac (how 3.3 was tested)
+
+1. Compile each JUCE module once (as Objective-C++) into `obj/`, with a `cfg.h` that is `tests/cfg.h` plus `JUCE_PLUGINHOST_VST3 1` and `JUCE_PLUGINHOST_AU 1` (the app hosts both). Also compile `juce_graphics_Harfbuzz.cpp`, `juce_graphics_Sheenbidi.c`, `juce_core_CompilationTime.cpp`, `juce_audio_processors_ara.cpp` and `juce_audio_processors_lv2_libs.cpp`.
+2. Build a test: `clang++ -O1 -std=c++17 -I<cfg dir> -I<JUCE>/modules -I<JUCE>/modules/juce_audio_processors/format_types/VST3_SDK -I Source -I tests -include cfg.h tests/X.cpp obj/*.o` plus the Mac frameworks (CoreAudio, CoreMIDI, AudioToolbox, AudioUnit, CoreAudioKit, Accelerate, Cocoa, Foundation, IOKit, Security, QuartzCore, Metal, MetalKit, CoreVideo, WebKit, DiscRecording, UniformTypeIdentifiers).
+3. Run each test with `HOME` pointing at a throwaway folder, inside `sandbox-exec` with writes to `/Users` denied, so nothing touches real settings.
+4. AddressSanitizer doesn't start on macOS 27 (even a two-line program aborts in `asan_init`), so the sanitizer runs are Linux-only for now.
+
+## How they were built before (Linux harness)
 
 The tests were developed in a Linux container, not with CMake.
 

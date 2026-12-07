@@ -7,6 +7,7 @@
 #include "Model.h"
 #include "Instruments.h"
 #include "FX.h"
+#include "Interp.h"
 
 namespace zs
 {
@@ -16,6 +17,7 @@ class Engine : public AudioIODeviceCallback, public AudioPlayHead
 public:
     explicit Engine (Project& p) : project (p)
     {
+        interp::warm();
         recordFifoData.resize ((size_t) recordFifo.getTotalSize() * 2);
         midiRecData.resize ((size_t) midiRecFifo.getTotalSize());
         midiCollector.reset (44100.0);
@@ -296,6 +298,8 @@ public:
         pendingOffs.clear();
         resetPluginsAndDelays();
         for (size_t t = 0; t < stems.size(); ++t) stemTap[t] = stems[t].get();
+        ditherExport = bits <= 16 && opt.ext != "ogg";
+        ditherBuf.setSize (2, blockSize);
 
         const ScopedNoDenormals noDenormals;
         AudioBuffer<float> buf (2, blockSize);
@@ -307,7 +311,7 @@ public:
             for (auto* o : outs) FloatVectorOperations::clear (o, n);
             if (done * 1.0 / sampleRate * stepsPerSec >= lenSteps) playing = false;
             processBlock (nullptr, 0, outs, 2, n, false, nullptr);
-            if (mw) mw->writeFromAudioSampleBuffer (buf, 0, n);
+            if (mw) writeExport (mw.get(), buf, n);
             done += n;
             if (progress) progress ((float) done / (float) total);
         }
@@ -524,6 +528,7 @@ private:
             const float* AR = asset.buffer.getReadPointer (asset.buffer.getNumChannels() > 1 ? 1 : 0);
             auto& tb = trackBufs[(size_t) jlimit (0, kNumMixerTracks - 1, clip.insert >= 0 ? clip.insert : tr.insert)];
             const double rate = std::pow (2.0, clip.pitch / 12.0);
+            const double step = rate * asset.sampleRate / sampleRate; // source samples per output sample
             const double clipSec = clip.length / stepsPerSec;
             const int i0 = (int) ((a - pos0) / stepsPerSample), i1 = jmin (n, (int) std::ceil ((b - pos0) / stepsPerSample));
             for (int i = i0; i < i1; ++i)
@@ -537,9 +542,9 @@ private:
                 float g = clip.gain;
                 if (clip.fadeIn > 0 && local < clip.fadeIn) g *= (float) (local / clip.fadeIn);
                 if (clip.fadeOut > 0 && clipSec - local < clip.fadeOut) g *= (float) jmax (0.0, (clipSec - local) / clip.fadeOut);
-                const float fr = (float) (sp - s0);
-                tb.getWritePointer (0)[i] += (AL[s0] + (AL[s0 + 1] - AL[s0]) * fr) * g;
-                tb.getWritePointer (1)[i] += (AR[s0] + (AR[s0 + 1] - AR[s0]) * fr) * g;
+                const float l = interp::read (AL, len, sp, step);
+                tb.getWritePointer (0)[i] += l * g;
+                tb.getWritePointer (1)[i] += (AR == AL ? l : interp::read (AR, len, sp, step)) * g;
             }
         }
     }
@@ -857,7 +862,7 @@ private:
             mt.peakL = jmax (view.getMagnitude (0, 0, n), mt.peakL.load() * 0.85f);
             mt.peakR = jmax (view.getMagnitude (1, 0, n), mt.peakR.load() * 0.85f);
             for (int c = 0; c < 2; ++c) outBufs[(size_t) t].copyFrom (c, 0, view, c, 0, n);
-            if (auto* w = stemTap[(size_t) t]) w->writeFromAudioSampleBuffer (view, 0, n);
+            if (auto* w = stemTap[(size_t) t]) writeExport (w, view, n);
             const int dest = mt.route;
             if (dest >= 0 && dest < kNumMixerTracks && dest != t)
                 for (int c = 0; c < 2; ++c) trackBufs[(size_t) dest].addFrom (c, 0, view, c, 0, n);
@@ -1050,6 +1055,14 @@ private:
     AudioBuffer<float> logger; int64 loggerTotal = 0;
     std::array<float, 1024> scope {}; std::atomic<int> scopeWrite { 0 };
     std::array<AudioFormatWriter*, kNumMixerTracks> stemTap {};
+    bool ditherExport = false; AudioBuffer<float> ditherBuf; interp::Dither dither;   // export only
+    void writeExport (AudioFormatWriter* w, const AudioBuffer<float>& b, int n)
+    {
+        if (! ditherExport) { w->writeFromAudioSampleBuffer (b, 0, n); return; }
+        for (int c = 0; c < 2; ++c) ditherBuf.copyFrom (c, 0, b, jmin (c, b.getNumChannels() - 1), 0, n);
+        dither.apply (ditherBuf, n);
+        w->writeFromAudioSampleBuffer (ditherBuf, 0, n);
+    }
     Random random;
     bool sustain = false; std::vector<int> sustained;
 };

@@ -1,6 +1,7 @@
 // Zone Studios - built-in instruments: synthesized drums, a poly synth and a simple sampler
 #pragma once
 #include "Model.h"
+#include "Interp.h"
 #include <random>
 
 namespace zs
@@ -607,13 +608,13 @@ public:
                 const double pos = v.pos;
                 const int i0 = (int) std::floor (pos);
                 if (! looping && (P.reverse ? i0 < s0 : i0 >= s1 - 1)) { v.active = false; break; }
-                float sl = hermite (L, len, pos), sr2 = hermite (R, len, pos);
+                float sl = interp::read (L, len, pos, step), sr2 = R == L ? sl : interp::read (R, len, pos, step);
                 if (xfLen > 0 && ! P.reverse && pos > le - xfLen)
                 {
                     const float x = (float) ((pos - (le - xfLen)) / xfLen);
                     const double other = pos - (le - ls);
-                    sl = sl * (1.0f - x) + hermite (L, len, other) * x;
-                    sr2 = sr2 * (1.0f - x) + hermite (R, len, other) * x;
+                    sl = sl * (1.0f - x) + interp::read (L, len, other, step) * x;
+                    sr2 = sr2 * (1.0f - x) + interp::read (R, len, other, step) * x;
                 }
                 // ---- level
                 float amp = gain * (1.0f - P.velToVolume + P.velToVolume * v.vel);
@@ -725,15 +726,6 @@ private:
         Svf svf;
     };
 
-    static float hermite (const float* d, int len, double pos)
-    {
-        const int i = (int) std::floor (pos);
-        const float f = (float) (pos - i);
-        auto at = [d, len] (int k) { return d[jlimit (0, len - 1, k)]; };
-        const float xm1 = at (i - 1), x0 = at (i), x1 = at (i + 1), x2 = at (i + 2);
-        const float c1 = 0.5f * (x1 - xm1), c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2, c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
-        return ((c3 * f + c2) * f + c1) * f + x0;
-    }
     double glideRate() const { return params.glide > 0.0005f ? 12.0 / params.glide : 1.0e9; }        // semitones per second (an octave in `glide` s)
     double lfoRate() const
     {

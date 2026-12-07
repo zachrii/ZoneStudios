@@ -4,6 +4,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 #include <vector>
+#include "Interp.h"
 
 namespace zs::ops
 {
@@ -115,13 +116,7 @@ inline AudioBuffer<float> resample (const AudioBuffer<float>& in, double factor)
     {
         const float* s = in.getReadPointer (c);
         const int len = in.getNumSamples();
-        for (int i = 0; i < n; ++i)
-        {
-            const double p = i * factor; const int i0 = (int) p; const float f = (float) (p - i0);
-            auto at = [&] (int k) { return s[jlimit (0, len - 1, k)]; };
-            const float y0 = at (i0 - 1), y1 = at (i0), y2 = at (i0 + 1), y3 = at (i0 + 2);    // Catmull-Rom
-            out.setSample (c, i, y1 + 0.5f * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0))));
-        }
+        for (int i = 0; i < n; ++i) out.setSample (c, i, interp::read (s, len, i * factor, factor));
     }
     return out;
 }

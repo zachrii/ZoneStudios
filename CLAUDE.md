@@ -43,7 +43,8 @@ Zone Studios is the owner's own DAW for macOS and Windows: FL Studio-style workf
   - `Model.h` is the project data.
   - `AppState.h` holds the app state, plugin formats and loading queue, undo and settings.
   - `ProjectIO.h` does `.zsp` save/load, backups and templates.
-- **Engine and sound:** `Engine.h` (real-time engine), `Instruments.h` (synth, sampler, drums), `FX.h` / `FX2.h` (built-in effects).
+- **Engine and sound:** `Engine.h` (real-time engine), `Instruments.h` (synth, sampler, drums), `FX.h` / `FX2.h` (built-in effects), `Interp.h` (the windowed-sinc reader every clip, sampler voice and offline resample uses, plus export dither; call `interp::read`, never hand-roll linear/Hermite reads).
+- **Voice Cloner:** `VoiceCloner.h` (window, background jobs, one-time setup) drives `Source/voice/zonevoice.py`, which runs outside the app in its own Python (uv + Applio 3.7.2 + Demucs, installed into `<app data>/Voice Cloner`). The script ships inside the app as JUCE binary data and talks back only with `PROGRESS` / `DONE` / `ERROR` lines. Keep the permission tick box and the "(AI voice)" file label: the owner's users must only clone voices they have rights to.
 - **Editors and windows:**
   - `MainComponent.h`: main window, menus, commands, toolbar.
   - `Playlist.h`, `ChannelRack.h`, `PianoRoll.h`, `Mixer.h`, `Browser.h`, `SamplerEditor.h`, `Pads.h`, `AudioEditor.h`.
